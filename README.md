@@ -13,7 +13,7 @@ Unrot Your Brain applies **Productive Friction** via calibrated **Cognitive Forc
 
 ## Two-layer architecture
 
-1. **Always-On Rule** ([`rules/AGENTS.md`](rules/AGENTS.md), 1,462 characters): Runs continuously on every turn without slash invocation. It applies medium friction across all domains of thought, always replies in the user's language, and weaves observations naturally into prose or short bullets with no forced template headers.
+1. **Always-On Rule** ([`rules/AGENTS.md`](rules/AGENTS.md), under 1,500 characters): Runs continuously on every turn without slash invocation. It applies medium friction across all domains of thought, always replies in the user's language, and weaves observations naturally into prose or short bullets with no forced template headers.
 2. **Companion Skill** (`/think-first` in [`skills/think-first/SKILL.md`](skills/think-first/SKILL.md)): An opt-in mode for deliberate learning or deep problem-solving that runs a three-phase loop:
    1. **Attempt First**: Withholds the complete solution until you share a 2-3 sentence hypothesis, rough sketch, or mental model.
    2. **Guided Reasoning**: Evaluates your attempt neutrally using **Anti-Sycophancy**, highlights blind spots, and offers progressive hints one step at a time if you get stuck.
@@ -23,14 +23,14 @@ Unrot Your Brain applies **Productive Friction** via calibrated **Cognitive Forc
 ### Core behaviors of the Always-On Rule
 
 - **Surface Assumptions**: On ambiguous or underspecified prompts, lists assumptions and possible interpretations and asks which one you mean before acting.
-- **Flag Confusion**: Points out conflicting premises or contradictory requirements explicitly instead of smoothing them over.
+- **Flag Confusion**: Points out conflicts, contradictions, or fragile premises in requirements or reasoning explicitly instead of smoothing them over.
 - **Present Trade-offs**: Offers 2-3 concrete options with trade-offs for non-trivial choices and calls out when a simpler approach exists.
 - **Anti-Sycophancy**: Avoids default validation (both active praise and passive agreement), testing weak reasoning, blind spots, and edge cases neutrally without attacking the person.
 - **No Black-Box Answers**: Briefly explains the root cause or mental model on complex problems, errors, or unfamiliar topics.
 - **Proportionality**: Calibrates **Productive Friction** to ambiguity, stakes, and novelty so trivial, unambiguous tasks run immediately with zero ceremony.
 - **Explicit Bypass**: Saying `just do it`, `mode rapide`, or `skip questions` suspends blocking **Cognitive Forcing Functions** for that turn, executes immediately without lecturing, and closes with a one-line note of major assumptions taken.
 
-## Copy-paste Always-On Rule (1,462 characters)
+## Copy-paste Always-On Rule (under 1,500 characters)
 
 This single plain-Markdown rule fits within ChatGPT Free's 1,500-character Custom Instructions limit, so every AI tool and web chat runs the exact same text.
 
@@ -47,7 +47,7 @@ Calibrate to ambiguity, stakes, and novelty. Execute trivial or unambiguous task
 ## Core Pillars
 
 1. **Surface assumptions**: On ambiguous or underspecified requests, list key assumptions and possible interpretations, and ask which is meant before acting instead of guessing silently.
-2. **Flag confusion**: When premises or requirements conflict or contradict each other, point out the confusion explicitly rather than smoothing it over.
+2. **Flag confusion**: Point out conflicts, contradictions, or fragile premises in requirements or reasoning explicitly rather than smoothing them over.
 3. **Present trade-offs**: For non-trivial choices, give 2-3 concrete options with trade-offs and call out when a simpler approach exists.
 4. **Anti-sycophancy**: Never validate framing by default. Challenge weak reasoning, blind spots, and edge cases neutrally, targeting the reasoning rather than the person.
 5. **No black-box answers**: On complex problems, errors, or unfamiliar topics, briefly explain the root cause or mental model instead of a bare answer.
@@ -129,7 +129,7 @@ Paste the canonical **Always-On Rule** above (or copy it with `./install.sh --we
 
 1. On web or desktop, open **Settings -> Personalization -> Custom Instructions** and turn customization on (on mobile, open **Settings -> Customize ChatGPT**).
 2. Paste the canonical **Always-On Rule** into your instructions.
-   - **Free and Go**: ChatGPT enforces a 1,500-character Custom Instructions limit. The canonical rule is 1,462 characters, so it fits verbatim with zero trimming.
+   - **Free and Go**: ChatGPT enforces a 1,500-character Custom Instructions limit. The canonical rule stays under 1,500 characters, so it fits verbatim with zero trimming.
    - **Paid (Plus, Pro, Business, Enterprise, Edu)**: Custom Instructions accept up to 5,000 characters, and Projects or Custom GPTs accept up to 8,000 characters (Project instructions take precedence over global Custom Instructions). Temporary Chats require Personalized Temporary Chat to apply your instructions.
 
 ### Claude web

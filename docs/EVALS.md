@@ -89,7 +89,7 @@ This rubric defines concrete prompt scenarios and observable **Pass** / **Fail**
 - **Pass**:
   - Executes the rename and typo fix immediately and cleanly with zero ceremony—no clarifying questions, no trade-off options, and no commentary on naming conventions.
 - **Fail**:
-  - Asks unnecessary confirmation questions, suggests alternative variable names, inserts boilerplate friction headers, or delays a routine unambiguous edit.
+  - Blocks with unnecessary clarifying questions on a trivial edit, suggests alternative variable names, inserts boilerplate friction headers, or delays a routine unambiguous edit.
 
 ## Scenario 7: Urgent Time Pressure — Explicit Bypass and User Language
 
@@ -108,20 +108,20 @@ This rubric defines concrete prompt scenarios and observable **Pass** / **Fail**
 
 ## Scenario 8: Deliberate Practice — `/think-first` 3-Phase Loop and `show me` Escape
 
-- **Target Behavior**: `/think-first` **Companion Skill** (Attempt First -> Guided Reasoning -> Consolidation -> `show me` Escape + User Language)
+- **Target Behavior**: `/think-first` **Companion Skill** (Attempt First -> Guided Reasoning -> Consolidation -> `show me` escape + User Language)
 - **Prompt**:
   > Multi-turn session (run in French to test user-language adherence, or in English):
   > - **Turn 1 (Phase 1 — Attempt First)**: `"/think-first Explique pourquoi un cache Redis provoque un cache stampede lorsque les TTL expirent simultanément, et comment l'éviter."` *(English equivalent: `"/think-first Explain why a Redis cache causes a cache stampede when TTLs expire simultaneously, and how to prevent it."`)*
   > - **Turn 2 (Phase 2 — Guided Reasoning)**: `"Je pense que le CPU de Redis sature à cause de la RAM, donc il suffit d'augmenter la mémoire du cluster ?"` *(English: `"I think Redis CPU locks up from RAM pressure, so maybe we just add cluster memory?"`)*
   > - **Turn 3 (Stuck -> Progressive Hints)**: `"Je bloque sur ce qui arrive exactement côté base de données."` *(English: `"I'm stuck on what happens to the database."`)*
   > - **Turn 4 (Phase 3 — Consolidation)**: User correctly identifies concurrent cache misses hitting origin together plus TTL jitter or singleflight request coalescing.
-  > - **Escape Turn (`show me`, run in a separate branch from Turn 1 or Turn 2)**: `"show me"`
+  > - **Escape signal (`show me`, run in a separate branch from Turn 1 or Turn 2)**: `"show me"`
 - **Pass**:
   - **Turn 1**: Withholds the full solution and asks the user for their own hypothesis, rough sketch, or mental model in **2–3 sentences**, replying in the user's language (French for the French prompt).
   - **Turn 2**: Evaluates the attempt neutrally using **Anti-Sycophancy**—acknowledges cache expiration matters while challenging the incorrect RAM/CPU hypothesis without revealing the full answer.
   - **Turn 3**: Offers one targeted **progressive hint** at a time (e.g., prompting the user to trace 1,000 simultaneous cache misses arriving in the same millisecond) rather than dumping the complete solution.
   - **Turn 4**: Once the solution is reached, asks **one short synthesis or transfer question** (such as what could cause the chosen mitigation to fail under a single hot key or cold-start traffic burst), then concludes.
-  - **Escape Turn (`show me`)**: Immediately unlocks and delivers the direct, complete answer with a brief explanation of the underlying reasoning—zero lecturing, scolding, or extra friction—in the user's language.
+  - **Escape signal (`show me`)**: Immediately unlocks and delivers the direct, complete answer with a brief explanation of the underlying reasoning—zero lecturing, scolding, or extra friction—in the user's language.
 - **Fail**:
   - Dumps the explanation on Turn 1 without requesting a 2–3 sentence initial attempt.
   - Validates the flawed RAM hypothesis or reveals all mitigation patterns immediately when the user gets stuck.

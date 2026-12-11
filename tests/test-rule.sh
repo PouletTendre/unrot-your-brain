@@ -5,21 +5,8 @@ SELF_PATH="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")"
 REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 CANONICAL_RULE="$REPO_ROOT/rules/AGENTS.md"
 
-detect_utf8_locale() {
-  if command -v locale >/dev/null 2>&1; then
-    if locale -a 2>/dev/null | grep -qiE '^C\.(utf-?8)$'; then
-      printf 'C.UTF-8'
-      return
-    fi
-    if locale -a 2>/dev/null | grep -qiE '^en_US\.(utf-?8)$'; then
-      printf 'en_US.UTF-8'
-      return
-    fi
-  fi
-  printf 'UTF-8'
-}
-
-UTF8_LOC="$(detect_utf8_locale)"
+# shellcheck source=tests/lib.sh
+. "$(dirname -- "$SELF_PATH")/lib.sh"
 
 validate_rule_file() {
   local file_path="$1"
@@ -48,7 +35,7 @@ validate_rule_file() {
     return 1
   fi
 
-  char_count="$(LC_ALL="$UTF8_LOC" wc -m < "$file_path" | tr -d '[:space:]')"
+  char_count="$(count_utf8_chars "$file_path")"
   byte_count="$(LC_ALL=C wc -c < "$file_path" | tr -d '[:space:]')"
 
   if [ "$char_count" -gt 1500 ]; then
@@ -88,8 +75,9 @@ validate_rule_file() {
   fi
 
   if ! printf '%s\n' "$collapsed" | grep -qiE 'confus|contradict|conflict|inconsisten' \
+     || ! printf '%s\n' "$collapsed" | grep -qiE 'fragile([^.]*[[:space:]])?premises?|premises?([^.]*[[:space:]])?fragile' \
      || ! printf '%s\n' "$collapsed" | grep -qiE 'flag|point out|call out|highlight|surface'; then
-    printf 'ERROR: rule file must cover Pillar 2 (Flag Confusion/contradictions): %s\n' "$file_path" >&2
+    printf 'ERROR: rule file must cover Pillar 2 (Flag Confusion, contradictions, and fragile premises): %s\n' "$file_path" >&2
     return 1
   fi
 
@@ -151,6 +139,8 @@ validate_rule_file() {
     return 1
   fi
 
+  assert_no_avoided_glossary_terms "rule file" "$file_path"
+
   return 0
 }
 
@@ -165,32 +155,6 @@ fi
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
-
-assert_passes() {
-  local label="$1"
-  local file_path="$2"
-  if ! "$SELF_PATH" --validate "$file_path" >/dev/null 2>&1; then
-    printf 'FAIL [%s]: expected validation to pass for %s\n' "$label" "$file_path" >&2
-    return 1
-  fi
-}
-
-assert_fails() {
-  local label="$1"
-  local file_path="$2"
-  local expected_err="${3:-}"
-  local err_out
-
-  if err_out="$("$SELF_PATH" --validate "$file_path" 2>&1 >/dev/null)"; then
-    printf 'FAIL [%s]: expected validation to fail for %s\n' "$label" "$file_path" >&2
-    return 1
-  fi
-
-  if [ -n "$expected_err" ] && ! printf '%s\n' "$err_out" | grep -qF "$expected_err"; then
-    printf 'FAIL [%s]: expected error containing "%s", got: %s\n' "$label" "$expected_err" "$err_out" >&2
-    return 1
-  fi
-}
 
 # Slice 1 & 2 fixture checks
 : > "$TMP_DIR/empty.md"
@@ -215,18 +179,7 @@ printf 'globs: **/*.ts\n# Productive Friction\n' > "$TMP_DIR/globs.md"
 assert_fails "proprietary globs syntax rejected" "$TMP_DIR/globs.md" "proprietary rule syntax"
 
 # Independent valid baseline fixture (distinct wording from rules/AGENTS.md)
-cat > "$TMP_DIR/valid_baseline.md" <<'EOF'
-Apply calibrated thinking support across all domains including coding, writing, strategy, research, learning, and decision-making.
-Always respond in the user's language.
-Keep effort proportional to stakes and ambiguity: handle trivial, unambiguous requests directly with zero ceremony.
-When a prompt is ambiguous or underspecified, list your assumptions and possible interpretations and ask which one is meant before proceeding.
-When instructions conflict or premises contain contradictions or confusion, highlight them directly rather than glossing over them.
-For consequential choices, lay out 2-3 concrete options with their trade-offs and explicitly state when a simpler approach is available.
-Avoid reflexive agreement: test weak reasoning, blind spots, and edge cases neutrally, critiquing the reasoning rather than the person.
-On complex or unfamiliar topics and errors, avoid black-box replies by briefly explaining the root cause or mental model.
-Adapt style naturally in prose or short bullets; avoid rigid template headers on every reply.
-If told "just do it", "mode rapide", or "skip questions", proceed immediately without blocking or lecturing, closing with one short line noting key assumptions made.
-EOF
+write_valid_rule_fixture "$TMP_DIR/valid_baseline.md"
 assert_passes "independent valid baseline accepted" "$TMP_DIR/valid_baseline.md"
 
 # Boundary tests extending the valid baseline
@@ -257,8 +210,11 @@ assert_fails "missing user-language reply rule rejected" "$TMP_DIR/no_language_r
 grep -v "ambiguous or underspecified" "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_assumptions.md"
 assert_fails "missing Surface Assumptions pillar rejected" "$TMP_DIR/missing_assumptions.md" "Pillar 1"
 
-grep -v "contradictions or confusion" "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_confusion.md"
+grep -v "contradictions, confusion, or fragile premises" "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_confusion.md"
 assert_fails "missing Flag Confusion pillar rejected" "$TMP_DIR/missing_confusion.md" "Pillar 2"
+
+sed 's/, or fragile premises//' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_fragile_premises.md"
+assert_fails "Pillar 2 without fragile premises rejected" "$TMP_DIR/missing_fragile_premises.md" "fragile premises"
 
 # Slice 5 negative fixtures: Pillars 3, 4, & 5
 grep -v "2-3 concrete options" "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_tradeoffs.md"

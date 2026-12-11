@@ -21,23 +21,23 @@ done
 RESTRICTED_PATH="$FORBIDDEN_BIN:$PATH"
 
 new_sandbox() {
+  local var_name="${1:-box}"
   local base
   base="$(mktemp -d "$SANDBOX_ROOT/case.XXXXXX")"
   mkdir -p "$base/home" "$base/workspace"
-  printf '%s' "$base"
+  printf -v "$var_name" '%s' "$base"
+  TEST_HOME="$base/home"
+  TEST_WORKSPACE="$base/workspace"
+  TEST_INSTALLER="$INSTALLER"
 }
 
 run_installer() {
-  local test_home="$1"
-  local test_cwd="$2"
-  local installer_bin="$3"
-  shift 3
   (
-    cd "$test_cwd"
+    cd "${TEST_WORKSPACE:?TEST_WORKSPACE must be set}"
     env -u CODEX_HOME -u DISPLAY -u WAYLAND_DISPLAY \
-      HOME="$test_home" \
+      HOME="${TEST_HOME:?TEST_HOME must be set}" \
       PATH="$RESTRICTED_PATH" \
-      "$installer_bin" "$@"
+      "${TEST_INSTALLER:-$INSTALLER}" "$@"
   )
 }
 
@@ -57,8 +57,8 @@ if [ ! -x "$INSTALLER" ]; then
   exit 1
 fi
 
-box="$(new_sandbox)"
-help_out="$(run_installer "$box/home" "$box/workspace" "$INSTALLER" --help 2>"$box/help.err")"
+new_sandbox
+help_out="$(run_installer --help 2>"$box/help.err")"
 if [ -s "$box/help.err" ]; then
   printf 'FAIL [--help stderr]: expected empty stderr, got: %s\n' "$(cat "$box/help.err")" >&2
   exit 1
@@ -70,15 +70,16 @@ assert_contains "--help lists --claude" "$help_out" "--claude"
 assert_contains "--help lists --cursor" "$help_out" "--cursor"
 assert_contains "--help lists --codex" "$help_out" "--codex"
 assert_contains "--help lists --web" "$help_out" "--web"
+assert_contains "--help clarifies --copy scope" "$help_out" "(with --web or --cursor)"
 
-short_help_out="$(run_installer "$box/home" "$box/workspace" "$INSTALLER" -h)"
+short_help_out="$(run_installer -h)"
 if [ "$short_help_out" != "$help_out" ]; then
   printf 'FAIL [-h]: expected -h output to match --help\n' >&2
   exit 1
 fi
 
 set +e
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --does-not-exist >"$box/bad.out" 2>"$box/bad.err"
+run_installer --does-not-exist >"$box/bad.out" 2>"$box/bad.err"
 bad_rc=$?
 set -e
 if [ "$bad_rc" -eq 0 ]; then
@@ -102,8 +103,8 @@ copy_temp_repo() {
 }
 
 # --- Slice 2: --web, --export, --copy headless safety, <= 1500 char ceiling ---
-box="$(new_sandbox)"
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --web >"$box/web.out" 2>"$box/web.err"
+new_sandbox
+run_installer --web >"$box/web.out" 2>"$box/web.err"
 if [ -s "$box/web.err" ]; then
   printf 'FAIL [--web stderr]: expected empty stderr, got: %s\n' "$(cat "$box/web.err")" >&2
   exit 1
@@ -118,7 +119,7 @@ if [ "$web_chars" -gt 1500 ] || [ "$web_chars" -eq 0 ]; then
   exit 1
 fi
 
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --export >"$box/export.out" 2>"$box/export.err"
+run_installer --export >"$box/export.out" 2>"$box/export.err"
 if ! cmp -s "$box/export.out" "$box/web.out"; then
   printf 'FAIL [--export]: stdout does not match --web\n' >&2
   exit 1
@@ -190,7 +191,8 @@ fi
 # Temp repo dynamic rule read + >1500 char failure
 copy_temp_repo "$box/repo"
 printf '# Custom Short Rule\nReply in user language.\n' > "$box/repo/rules/AGENTS.md"
-run_installer "$box/home" "$box/workspace" "$box/repo/install.sh" --web >"$box/custom-web.out"
+TEST_INSTALLER="$box/repo/install.sh"
+run_installer --web >"$box/custom-web.out"
 if ! cmp -s "$box/custom-web.out" "$box/repo/rules/AGENTS.md"; then
   printf 'FAIL [--web dynamic read]: did not read modified temp repo rules/AGENTS.md\n' >&2
   exit 1
@@ -198,7 +200,7 @@ fi
 
 printf '%1501s\n' '' | tr ' ' 'a' > "$box/repo/rules/AGENTS.md"
 set +e
-run_installer "$box/home" "$box/workspace" "$box/repo/install.sh" --web >"$box/over.out" 2>"$box/over.err"
+run_installer --web >"$box/over.out" 2>"$box/over.err"
 over_rc=$?
 set -e
 if [ "$over_rc" -eq 0 ]; then
@@ -211,8 +213,68 @@ if [ -s "$box/over.out" ]; then
 fi
 assert_contains "--web >1500 chars error mentions 1500" "$(cat "$box/over.err")" "1500"
 
+for budget_target in --antigravity-plugin --antigravity-rule --claude --cursor --codex; do
+  new_sandbox box_over
+  set +e
+  TEST_INSTALLER="$box/repo/install.sh" run_installer "$budget_target" >"$box_over/over.out" 2>"$box_over/over.err"
+  target_over_rc=$?
+  set -e
+  if [ "$target_over_rc" -eq 0 ]; then
+    printf 'FAIL [%s >1500 chars]: expected non-zero exit code when rule exceeds 1500 chars\n' "$budget_target" >&2
+    exit 1
+  fi
+  if [ -s "$box_over/over.out" ]; then
+    printf 'FAIL [%s >1500 chars]: expected empty stdout on budget error\n' "$budget_target" >&2
+    exit 1
+  fi
+  assert_contains "$budget_target >1500 chars error mentions 1500" "$(cat "$box_over/over.err")" "1500"
+  if [ -e "$box_over/home/.claude" ] || [ -e "$box_over/home/.gemini" ] || [ -e "$box_over/home/.codex" ] || [ -e "$box_over/workspace/.cursor" ]; then
+    printf 'FAIL [%s >1500 chars]: target files must not be created when rule exceeds budget\n' "$budget_target" >&2
+    exit 1
+  fi
+done
+
+# 1500 UTF-8 characters but 1501 bytes must fail on --web and install targets
+printf '%1499s' '' | tr ' ' 'a' > "$box/repo/rules/AGENTS.md"
+printf '\303\251' >> "$box/repo/rules/AGENTS.md"
+for byte_target in --web --claude --antigravity-rule; do
+  new_sandbox box_byte
+  set +e
+  TEST_INSTALLER="$box/repo/install.sh" run_installer "$byte_target" >"$box_byte/byte.out" 2>"$box_byte/byte.err"
+  byte_rc=$?
+  set -e
+  if [ "$byte_rc" -eq 0 ]; then
+    printf 'FAIL [%s >1500 bytes]: expected non-zero exit code for 1500-char 1501-byte UTF-8 rule\n' "$byte_target" >&2
+    exit 1
+  fi
+  assert_contains "$byte_target >1500 bytes error mentions 1500" "$(cat "$box_byte/byte.err")" "1500"
+done
+
+# Missing UTF-8 locale fallback: stub locale reporting only C/POSIX must not fail or warn on valid 1500-byte UTF-8 rule
+mkdir -p "$box/no-utf8-locale-bin"
+cat > "$box/no-utf8-locale-bin/locale" <<'EOF'
+#!/usr/bin/env sh
+printf 'C\nPOSIX\n'
+EOF
+chmod +x "$box/no-utf8-locale-bin/locale"
+printf '%1498s' '' | tr ' ' 'a' > "$box/repo/rules/AGENTS.md"
+printf '\303\251' >> "$box/repo/rules/AGENTS.md"
+new_sandbox box_noloc
+(
+  cd "$box_noloc/workspace"
+  env -u CODEX_HOME -u DISPLAY -u WAYLAND_DISPLAY \
+    HOME="$box_noloc/home" \
+    PATH="$box/no-utf8-locale-bin:$RESTRICTED_PATH" \
+    "$box/repo/install.sh" --claude >"$box_noloc/noloc.out" 2>"$box_noloc/noloc.err"
+)
+if [ -s "$box_noloc/noloc.err" ]; then
+  printf 'FAIL [no-UTF-8-locale fallback]: unexpected stderr: %s\n' "$(cat "$box_noloc/noloc.err")" >&2
+  exit 1
+fi
+
+new_sandbox box_copy_only
 set +e
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --copy >"$box/copy-only.out" 2>"$box/copy-only.err"
+run_installer --copy >"$box_copy_only/copy-only.out" 2>"$box_copy_only/copy-only.err"
 copy_only_rc=$?
 set -e
 if [ "$copy_only_rc" -eq 0 ]; then
@@ -220,13 +282,34 @@ if [ "$copy_only_rc" -eq 0 ]; then
   exit 1
 fi
 
+for bad_copy_target in --claude --antigravity-plugin --antigravity-rule --codex; do
+  new_sandbox box_bad_copy
+  set +e
+  run_installer "$bad_copy_target" --copy >"$box_bad_copy/out" 2>"$box_bad_copy/err"
+  bad_copy_rc=$?
+  set -e
+  if [ "$bad_copy_rc" -eq 0 ]; then
+    printf 'FAIL [%s --copy]: expected non-zero exit code when --copy used with unsupported target\n' "$bad_copy_target" >&2
+    exit 1
+  fi
+  if [ -s "$box_bad_copy/out" ]; then
+    printf 'FAIL [%s --copy]: expected empty stdout on error\n' "$bad_copy_target" >&2
+    exit 1
+  fi
+  assert_contains "$bad_copy_target --copy error mentions --copy" "$(cat "$box_bad_copy/err")" "--copy"
+  if [ -e "$box_bad_copy/home/.claude" ] || [ -e "$box_bad_copy/home/.gemini" ] || [ -e "$box_bad_copy/home/.codex" ]; then
+    printf 'FAIL [%s --copy]: should not create target files when --copy is rejected\n' "$bad_copy_target" >&2
+    exit 1
+  fi
+done
+
 # --- Slice 3: --antigravity-plugin ---
-box="$(new_sandbox)"
+new_sandbox
 mkdir -p "$box/home/.gemini/config"
 printf '{"plugins":{"unrot-your-brain":{"enabled":false},"other-plugin":{"enabled":true}}}\n' > "$box/home/.gemini/config/config.json"
 cp "$box/home/.gemini/config/config.json" "$box/config.before"
 
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --antigravity-plugin >"$box/agp.out" 2>"$box/agp.err"
+run_installer --antigravity-plugin >"$box/agp.out" 2>"$box/agp.err"
 plugin_dest="$box/home/.gemini/config/plugins/unrot-your-brain"
 
 if ! cmp -s "$plugin_dest/plugin.json" "$REPO_ROOT/plugin.json"; then
@@ -256,7 +339,7 @@ fi
 
 # Idempotency check on repeat run
 cp "$plugin_dest/rules/AGENTS.md" "$box/rule.run1"
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --antigravity-plugin >/dev/null 2>"$box/agp2.err"
+run_installer --antigravity-plugin >/dev/null 2>"$box/agp2.err"
 if ! cmp -s "$plugin_dest/rules/AGENTS.md" "$box/rule.run1"; then
   printf 'FAIL [--antigravity-plugin idempotency]: repeated run changed rules/AGENTS.md\n' >&2
   exit 1
@@ -265,30 +348,31 @@ fi
 # Double-injection warning when modular rule exists
 mkdir -p "$box/home/.gemini/config/rules"
 printf -- '---\ntrigger: always_on\n---\nexisting\n' > "$box/home/.gemini/config/rules/unrot-your-brain.md"
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --antigravity-plugin >"$box/agp-warn.out" 2>"$box/agp-warn.err"
+run_installer --antigravity-plugin >"$box/agp-warn.out" 2>"$box/agp-warn.err"
 assert_contains "--antigravity-plugin warns on dual rule" "$(cat "$box/agp-warn.err")" "unrot-your-brain.md"
 
+set +e
+run_installer --web --antigravity-plugin >"$box/mix.out" 2>"$box/mix.err"
+mix_rc=$?
+set -e
+if [ "$mix_rc" -eq 0 ]; then
+  printf 'FAIL [--web --antigravity-plugin]: expected non-zero exit code when mixing --web with install target\n' >&2
+  exit 1
+fi
+
 # Temp repo update-in-place without touching config.json when absent
-box_upd="$(new_sandbox)"
+new_sandbox box_upd
 copy_temp_repo "$box_upd/repo"
-run_installer "$box_upd/home" "$box_upd/workspace" "$box_upd/repo/install.sh" --antigravity-plugin >/dev/null
+TEST_INSTALLER="$box_upd/repo/install.sh"
+run_installer --antigravity-plugin >/dev/null
 if [ -e "$box_upd/home/.gemini/config/config.json" ]; then
   printf 'FAIL [--antigravity-plugin]: should not create config.json when absent\n' >&2
   exit 1
 fi
 printf '# Updated Canonical Rule\nAll domains.\n' > "$box_upd/repo/rules/AGENTS.md"
-run_installer "$box_upd/home" "$box_upd/workspace" "$box_upd/repo/install.sh" --antigravity-plugin >/dev/null
+run_installer --antigravity-plugin >/dev/null
 if ! cmp -s "$box_upd/home/.gemini/config/plugins/unrot-your-brain/rules/AGENTS.md" "$box_upd/repo/rules/AGENTS.md"; then
   printf 'FAIL [--antigravity-plugin update]: did not update installed plugin rule from temp repo\n' >&2
-  exit 1
-fi
-
-set +e
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --web --antigravity-plugin >"$box/mix.out" 2>"$box/mix.err"
-mix_rc=$?
-set -e
-if [ "$mix_rc" -eq 0 ]; then
-  printf 'FAIL [--web --antigravity-plugin]: expected non-zero exit code when mixing --web with install target\n' >&2
   exit 1
 fi
 
@@ -301,12 +385,12 @@ extract_frontmatter() {
 }
 
 # --- Slice 4: --antigravity-rule ---
-box="$(new_sandbox)"
+new_sandbox
 mkdir -p "$box/home/.gemini/config/rules"
 printf '# My Custom Rule\nKeep tests fast.\n' > "$box/home/.gemini/config/rules/custom.md"
 cp "$box/home/.gemini/config/rules/custom.md" "$box/custom.before"
 
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --antigravity-rule >"$box/agr.out" 2>"$box/agr.err"
+run_installer --antigravity-rule >"$box/agr.out" 2>"$box/agr.err"
 ag_rule_dest="$box/home/.gemini/config/rules/unrot-your-brain.md"
 
 if [ ! -f "$ag_rule_dest" ]; then
@@ -339,7 +423,7 @@ fi
 
 # Idempotency check
 cp "$ag_rule_dest" "$box/agr.run1"
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --antigravity-rule >/dev/null 2>"$box/agr2.err"
+run_installer --antigravity-rule >/dev/null 2>"$box/agr2.err"
 if ! cmp -s "$ag_rule_dest" "$box/agr.run1"; then
   printf 'FAIL [--antigravity-rule idempotency]: repeated run changed output\n' >&2
   exit 1
@@ -348,15 +432,16 @@ fi
 # Double-injection warning when plugin already exists
 mkdir -p "$box/home/.gemini/config/plugins/unrot-your-brain"
 printf '{"name":"unrot-your-brain"}\n' > "$box/home/.gemini/config/plugins/unrot-your-brain/plugin.json"
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --antigravity-rule >"$box/agr-warn.out" 2>"$box/agr-warn.err"
+run_installer --antigravity-rule >"$box/agr-warn.out" 2>"$box/agr-warn.err"
 assert_contains "--antigravity-rule warns when plugin exists" "$(cat "$box/agr-warn.err")" "plugin.json"
 
 # Temp repo update-in-place
-box_upd="$(new_sandbox)"
+new_sandbox box_upd
 copy_temp_repo "$box_upd/repo"
-run_installer "$box_upd/home" "$box_upd/workspace" "$box_upd/repo/install.sh" --antigravity-rule >/dev/null
+TEST_INSTALLER="$box_upd/repo/install.sh"
+run_installer --antigravity-rule >/dev/null
 printf '# Updated Modular Rule\nSecond revision.\n' > "$box_upd/repo/rules/AGENTS.md"
-run_installer "$box_upd/home" "$box_upd/workspace" "$box_upd/repo/install.sh" --antigravity-rule >/dev/null
+run_installer --antigravity-rule >/dev/null
 strip_frontmatter "$box_upd/home/.gemini/config/rules/unrot-your-brain.md" > "$box_upd/agr.updated"
 if ! cmp -s "$box_upd/agr.updated" "$box_upd/repo/rules/AGENTS.md"; then
   printf 'FAIL [--antigravity-rule update]: did not regenerate rule from updated temp repo\n' >&2
@@ -373,8 +458,8 @@ extract_marker_body() {
 
 # --- Slice 5: --claude ---
 # 1. Fresh home + strict idempotency
-box="$(new_sandbox)"
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --claude >"$box/claude.out" 2>"$box/claude.err"
+new_sandbox
+run_installer --claude >"$box/claude.out" 2>"$box/claude.err"
 claude_md="$box/home/.claude/CLAUDE.md"
 claude_skill="$box/home/.claude/skills/think-first/SKILL.md"
 
@@ -393,20 +478,20 @@ if ! cmp -s "$box/claude.body" "$REPO_ROOT/rules/AGENTS.md"; then
 fi
 
 cp "$claude_md" "$box/claude.run1"
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --claude >/dev/null
+run_installer --claude >/dev/null
 if ! cmp -s "$claude_md" "$box/claude.run1"; then
   printf 'FAIL [--claude idempotency]: repeated run changed CLAUDE.md\n' >&2
   exit 1
 fi
 
 # 2. Pre-existing CLAUDE.md (without trailing newline) + sibling files preserved
-box_pre="$(new_sandbox)"
+new_sandbox box_pre
 mkdir -p "$box_pre/home/.claude/skills/my-other-skill"
 printf '{"theme":"dark"}\n' > "$box_pre/home/.claude/settings.json"
 printf '# Other Skill\n' > "$box_pre/home/.claude/skills/my-other-skill/SKILL.md"
 printf '# Existing User Rules\nNever use tabs.' > "$box_pre/home/.claude/CLAUDE.md"
 
-run_installer "$box_pre/home" "$box_pre/workspace" "$INSTALLER" --claude >/dev/null
+run_installer --claude >/dev/null
 assert_contains "--claude preserves existing header" "$(cat "$box_pre/home/.claude/CLAUDE.md")" "# Existing User Rules"
 assert_contains "--claude preserves existing line" "$(cat "$box_pre/home/.claude/CLAUDE.md")" "Never use tabs."
 if [ "$(grep -c '^<!-- BEGIN unrot-your-brain -->$' "$box_pre/home/.claude/CLAUDE.md")" -ne 1 ]; then
@@ -432,14 +517,14 @@ if [ ! -f "$box_pre/home/.claude/skills/my-other-skill/SKILL.md" ]; then
 fi
 
 cp "$box_pre/home/.claude/CLAUDE.md" "$box_pre/claude.run1"
-run_installer "$box_pre/home" "$box_pre/workspace" "$INSTALLER" --claude >/dev/null
+run_installer --claude >/dev/null
 if ! cmp -s "$box_pre/home/.claude/CLAUDE.md" "$box_pre/claude.run1"; then
   printf 'FAIL [--claude pre-existing idempotency]: repeated run changed CLAUDE.md\n' >&2
   exit 1
 fi
 
 # 3. Update-in-place preserving BOTH prefix and suffix user notes when repo updates
-box_upd="$(new_sandbox)"
+new_sandbox box_upd
 copy_temp_repo "$box_upd/repo"
 mkdir -p "$box_upd/home/.claude"
 cat > "$box_upd/home/.claude/CLAUDE.md" <<'EOF'
@@ -456,7 +541,7 @@ EOF
 
 printf '# Updated Claude Rule\nFresh rule line.\n' > "$box_upd/repo/rules/AGENTS.md"
 printf -- '---\nname: think-first\ndescription: Updated.\n---\n# Updated Skill\n' > "$box_upd/repo/skills/think-first/SKILL.md"
-run_installer "$box_upd/home" "$box_upd/workspace" "$box_upd/repo/install.sh" --claude >/dev/null
+TEST_INSTALLER="$box_upd/repo/install.sh" run_installer --claude >/dev/null
 
 updated_claude="$(cat "$box_upd/home/.claude/CLAUDE.md")"
 assert_contains "--claude update preserves prefix" "$updated_claude" "# Prefix User Rule"
@@ -477,12 +562,12 @@ if ! cmp -s "$box_upd/home/.claude/skills/think-first/SKILL.md" "$box_upd/repo/s
 fi
 
 # 4. Malformed unclosed marker fails non-zero without clobbering file
-box_bad="$(new_sandbox)"
+new_sandbox box_bad
 mkdir -p "$box_bad/home/.claude"
 printf '# Important\n<!-- BEGIN unrot-your-brain -->\nUser text\n' > "$box_bad/home/.claude/CLAUDE.md"
 cp "$box_bad/home/.claude/CLAUDE.md" "$box_bad/claude.before"
 set +e
-run_installer "$box_bad/home" "$box_bad/workspace" "$INSTALLER" --claude >"$box_bad/bad.out" 2>"$box_bad/bad.err"
+run_installer --claude >"$box_bad/bad.out" 2>"$box_bad/bad.err"
 bad_marker_rc=$?
 set -e
 if [ "$bad_marker_rc" -eq 0 ]; then
@@ -494,10 +579,44 @@ if ! cmp -s "$box_bad/home/.claude/CLAUDE.md" "$box_bad/claude.before"; then
   exit 1
 fi
 
+# 5. CRLF-formatted pre-existing CLAUDE.md updates in place without duplicating blocks and stays idempotent
+new_sandbox box_crlf
+mkdir -p "$box_crlf/home/.claude"
+printf '# Prefix CRLF\r\nKeep lines clean.\r\n\r\n<!-- BEGIN unrot-your-brain -->\r\nOld CRLF rule text\r\n<!-- END unrot-your-brain -->\r\n\r\n# Suffix CRLF\r\nStay thorough.\r\n' > "$box_crlf/home/.claude/CLAUDE.md"
+
+run_installer --claude >/dev/null
+crlf_claude="$(cat "$box_crlf/home/.claude/CLAUDE.md")"
+assert_contains "--claude CRLF preserves prefix" "$crlf_claude" "# Prefix CRLF"
+assert_contains "--claude CRLF preserves suffix" "$crlf_claude" "# Suffix CRLF"
+if printf '%s' "$crlf_claude" | grep -qF "Old CRLF rule text"; then
+  printf 'FAIL [--claude CRLF]: stale CRLF rule text remained instead of updating in place\n' >&2
+  exit 1
+fi
+if [ "$(tr -d '\r' < "$box_crlf/home/.claude/CLAUDE.md" | grep -c '^<!-- BEGIN unrot-your-brain -->$')" -ne 1 ]; then
+  printf 'FAIL [--claude CRLF]: expected exactly 1 BEGIN marker (duplicated block detected)\n' >&2
+  exit 1
+fi
+if [ "$(tr -d '\r' < "$box_crlf/home/.claude/CLAUDE.md" | grep -c '^<!-- END unrot-your-brain -->$')" -ne 1 ]; then
+  printf 'FAIL [--claude CRLF]: expected exactly 1 END marker (duplicated block detected)\n' >&2
+  exit 1
+fi
+extract_marker_body "$box_crlf/home/.claude/CLAUDE.md" > "$box_crlf/claude.body"
+if ! cmp -s "$box_crlf/claude.body" "$REPO_ROOT/rules/AGENTS.md"; then
+  printf 'FAIL [--claude CRLF]: updated marker body does not match canonical rule\n' >&2
+  exit 1
+fi
+
+cp "$box_crlf/home/.claude/CLAUDE.md" "$box_crlf/claude.run1"
+run_installer --claude >/dev/null
+if ! cmp -s "$box_crlf/home/.claude/CLAUDE.md" "$box_crlf/claude.run1"; then
+  printf 'FAIL [--claude CRLF idempotency]: repeated run changed CRLF CLAUDE.md\n' >&2
+  exit 1
+fi
+
 # --- Slice 6: --cursor and --workspace ---
 # 1. Default workspace ($PWD), .mdc frontmatter, exact body derivation, User Rules guidance, never ~/.cursor/rules
-box="$(new_sandbox)"
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --cursor >"$box/cursor.out" 2>"$box/cursor.err"
+new_sandbox
+run_installer --cursor >"$box/cursor.out" 2>"$box/cursor.err"
 mdc_dest="$box/workspace/.cursor/rules/unrot-your-brain.mdc"
 
 if [ ! -f "$mdc_dest" ]; then
@@ -523,17 +642,37 @@ assert_contains "--cursor guidance mentions Settings -> Customize -> Rules" "$(c
 
 # Idempotency check
 cp "$mdc_dest" "$box/cursor.run1"
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --cursor >/dev/null
+run_installer --cursor >/dev/null
 if ! cmp -s "$mdc_dest" "$box/cursor.run1"; then
   printf 'FAIL [--cursor idempotency]: repeated run changed .mdc output\n' >&2
   exit 1
 fi
 
-# 2. Explicit --workspace <dir> + temp repo update-in-place (including --workspace before --cursor)
-box_ws="$(new_sandbox)"
+# 2. Error cases: --workspace without value, --workspace without --cursor
+set +e
+run_installer --cursor --workspace >"$box/ws-missing.out" 2>"$box/ws-missing.err"
+ws_missing_rc=$?
+set -e
+if [ "$ws_missing_rc" -eq 0 ]; then
+  printf 'FAIL [--cursor --workspace missing value]: expected non-zero exit code\n' >&2
+  exit 1
+fi
+
+set +e
+run_installer --claude --workspace "$box/workspace" >"$box/ws-orphan.out" 2>"$box/ws-orphan.err"
+ws_orphan_rc=$?
+set -e
+if [ "$ws_orphan_rc" -eq 0 ]; then
+  printf 'FAIL [--workspace without --cursor]: expected non-zero exit code\n' >&2
+  exit 1
+fi
+
+# 3. Explicit --workspace <dir> + temp repo update-in-place (including --workspace before --cursor)
+new_sandbox box_ws
 copy_temp_repo "$box_ws/repo"
 mkdir -p "$box_ws/custom-project"
-run_installer "$box_ws/home" "$box_ws/workspace" "$box_ws/repo/install.sh" --workspace "$box_ws/custom-project" --cursor >/dev/null
+TEST_INSTALLER="$box_ws/repo/install.sh"
+run_installer --workspace "$box_ws/custom-project" --cursor >/dev/null
 ws_mdc="$box_ws/custom-project/.cursor/rules/unrot-your-brain.mdc"
 if [ ! -f "$ws_mdc" ]; then
   printf 'FAIL [--cursor --workspace]: rule not created in explicit workspace\n' >&2
@@ -545,36 +684,17 @@ if [ -e "$box_ws/workspace/.cursor" ] || [ -e "$box_ws/home/.cursor" ]; then
 fi
 
 printf '# Updated Cursor Rule\nBe critical.\n' > "$box_ws/repo/rules/AGENTS.md"
-run_installer "$box_ws/home" "$box_ws/workspace" "$box_ws/repo/install.sh" --cursor --workspace "$box_ws/custom-project" >/dev/null
+run_installer --cursor --workspace "$box_ws/custom-project" >/dev/null
 strip_frontmatter "$ws_mdc" > "$box_ws/cursor.updated"
 if ! cmp -s "$box_ws/cursor.updated" "$box_ws/repo/rules/AGENTS.md"; then
   printf 'FAIL [--cursor update]: did not regenerate .mdc from updated temp repo\n' >&2
   exit 1
 fi
 
-# 3. Error cases: --workspace without value, --workspace without --cursor
-set +e
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --cursor --workspace >"$box/ws-missing.out" 2>"$box/ws-missing.err"
-ws_missing_rc=$?
-set -e
-if [ "$ws_missing_rc" -eq 0 ]; then
-  printf 'FAIL [--cursor --workspace missing value]: expected non-zero exit code\n' >&2
-  exit 1
-fi
-
-set +e
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --claude --workspace "$box/workspace" >"$box/ws-orphan.out" 2>"$box/ws-orphan.err"
-ws_orphan_rc=$?
-set -e
-if [ "$ws_orphan_rc" -eq 0 ]; then
-  printf 'FAIL [--workspace without --cursor]: expected non-zero exit code\n' >&2
-  exit 1
-fi
-
 # --- Slice 7: --codex ---
 # 1. Default ${HOME}/.codex/AGENTS.md + strict idempotency + no warning without override
-box="$(new_sandbox)"
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --codex >"$box/codex.out" 2>"$box/codex.err"
+new_sandbox
+run_installer --codex >"$box/codex.out" 2>"$box/codex.err"
 codex_file="$box/home/.codex/AGENTS.md"
 if [ ! -f "$codex_file" ]; then
   printf 'FAIL [--codex]: default AGENTS.md not created at %s\n' "$codex_file" >&2
@@ -590,14 +710,14 @@ if ! cmp -s "$box/codex.body" "$REPO_ROOT/rules/AGENTS.md"; then
   exit 1
 fi
 cp "$codex_file" "$box/codex.run1"
-run_installer "$box/home" "$box/workspace" "$INSTALLER" --codex >/dev/null
+run_installer --codex >/dev/null
 if ! cmp -s "$codex_file" "$box/codex.run1"; then
   printf 'FAIL [--codex idempotency]: repeated run changed AGENTS.md\n' >&2
   exit 1
 fi
 
 # 2. Custom CODEX_HOME + pre-existing rules preserved + AGENTS.override.md warning + update-in-place
-box_ch="$(new_sandbox)"
+new_sandbox box_ch
 copy_temp_repo "$box_ch/repo"
 custom_codex="$box_ch/custom-codex"
 mkdir -p "$custom_codex"
@@ -638,8 +758,8 @@ assert_contains "--codex update preserves existing rules" "$(cat "$custom_codex/
 
 # --- Slice 8: Interactive mode (no args), POSIX sh portability, zero copied rule text ---
 # 1. Interactive choice for Claude Code (option 3) via piped stdin
-box_int="$(new_sandbox)"
-printf '3\n' | run_installer "$box_int/home" "$box_int/workspace" "$INSTALLER" >"$box_int/int.out" 2>"$box_int/int.err"
+new_sandbox box_int
+printf '3\n' | run_installer >"$box_int/int.out" 2>"$box_int/int.err"
 int_menu="$(cat "$box_int/int.out")"
 assert_contains "interactive menu shows Antigravity" "$int_menu" "Antigravity"
 assert_contains "interactive menu shows Claude" "$int_menu" "Claude"
@@ -652,25 +772,25 @@ if [ ! -f "$box_int/home/.claude/CLAUDE.md" ] || [ ! -f "$box_int/home/.claude/s
 fi
 
 # 2. Interactive choice for Cursor (option 4) defaulting to PWD on EOF/blank second line
-box_int_cur="$(new_sandbox)"
-printf '4\n' | run_installer "$box_int_cur/home" "$box_int_cur/workspace" "$INSTALLER" >"$box_int_cur/int-cur.out" 2>"$box_int_cur/int-cur.err"
+new_sandbox box_int_cur
+printf '4\n' | run_installer >"$box_int_cur/int-cur.out" 2>"$box_int_cur/int-cur.err"
 if [ ! -f "$box_int_cur/workspace/.cursor/rules/unrot-your-brain.mdc" ]; then
   printf 'FAIL [interactive choice 4]: did not install Cursor rule in PWD\n' >&2
   exit 1
 fi
 
 # 3. Interactive quit ('q') exits 0 without installing anything
-box_int_q="$(new_sandbox)"
-printf 'q\n' | run_installer "$box_int_q/home" "$box_int_q/workspace" "$INSTALLER" >"$box_int_q/int-q.out" 2>"$box_int_q/int-q.err"
+new_sandbox box_int_q
+printf 'q\n' | run_installer >"$box_int_q/int-q.out" 2>"$box_int_q/int-q.err"
 if [ -e "$box_int_q/home/.claude" ] || [ -e "$box_int_q/home/.gemini" ] || [ -e "$box_int_q/home/.codex" ]; then
   printf 'FAIL [interactive quit]: should not create target files on quit\n' >&2
   exit 1
 fi
 
 # 4. Interactive invalid choice fails non-zero
-box_int_bad="$(new_sandbox)"
+new_sandbox box_int_bad
 set +e
-printf '99\n' | run_installer "$box_int_bad/home" "$box_int_bad/workspace" "$INSTALLER" >"$box_int_bad/int-bad.out" 2>"$box_int_bad/int-bad.err"
+printf '99\n' | run_installer >"$box_int_bad/int-bad.out" 2>"$box_int_bad/int-bad.err"
 int_bad_rc=$?
 set -e
 if [ "$int_bad_rc" -eq 0 ]; then
@@ -679,7 +799,7 @@ if [ "$int_bad_rc" -eq 0 ]; then
 fi
 
 # 5. Direct POSIX sh (dash) execution without bash
-box_sh="$(new_sandbox)"
+new_sandbox box_sh
 (
   cd "$box_sh/workspace"
   env -u CODEX_HOME -u DISPLAY -u WAYLAND_DISPLAY \
@@ -699,23 +819,15 @@ if grep -qiE 'Apply calibrated friction|Surface assumptions|mode rapide|just do 
 fi
 
 # 7. Paths containing spaces in HOME and --workspace
-box_sp="$(new_sandbox)"
+new_sandbox box_sp
 mkdir -p "$box_sp/my home" "$box_sp/my workspace"
-run_installer "$box_sp/my home" "$box_sp/workspace" "$INSTALLER" --claude --cursor --workspace "$box_sp/my workspace" >/dev/null
+TEST_HOME="$box_sp/my home" run_installer --claude --cursor --workspace "$box_sp/my workspace" >/dev/null
 if [ ! -f "$box_sp/my home/.claude/CLAUDE.md" ] || [ ! -f "$box_sp/my workspace/.cursor/rules/unrot-your-brain.mdc" ]; then
   printf 'FAIL [paths with spaces]: failed when HOME or --workspace contains spaces\n' >&2
   exit 1
 fi
 
 # 8. Interactive choice 6 outputs canonical rule
-box_int_web="$(new_sandbox)"
-printf '6\n' | run_installer "$box_int_web/home" "$box_int_web/workspace" "$INSTALLER" >"$box_int_web/int-web.out"
+new_sandbox box_int_web
+printf '6\n' | run_installer >"$box_int_web/int-web.out"
 assert_contains "interactive choice 6 includes canonical heading" "$(cat "$box_int_web/int-web.out")" "# Productive Friction"
-
-
-
-
-
-
-
-

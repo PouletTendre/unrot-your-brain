@@ -23,52 +23,53 @@ Targets:
 
 Options:
   --workspace <dir>          Workspace directory for --cursor (default: current directory)
-  --copy                     Copy canonical rule to clipboard when display/clipboard is available
+  --copy                     Copy canonical rule to clipboard (with --web or --cursor)
   -h, --help                 Show this help message and exit
 EOF
 }
 
 detect_utf8_locale() {
   if command -v locale >/dev/null 2>&1; then
-    if locale -a 2>/dev/null | grep -qiE '^C\.(utf-?8)$'; then
-      printf 'C.UTF-8'
-      return
-    fi
-    if locale -a 2>/dev/null | grep -qiE '^en_US\.(utf-?8)$'; then
-      printf 'en_US.UTF-8'
-      return
-    fi
+    avail_locales="$(locale -a 2>/dev/null || true)"
+    for pat in '^C\.(utf-?8)$' '^en_US\.(utf-?8)$' '\.(utf-?8)$' '^UTF-8$'; do
+      match="$(printf '%s\n' "$avail_locales" | grep -iE "$pat" | head -n 1 || true)"
+      if [ -n "$match" ]; then
+        printf '%s' "$match"
+        return 0
+      fi
+    done
   fi
-  printf 'UTF-8'
+  return 1
 }
 
-require_canonical_rule() {
-  if [ ! -f "$CANONICAL_RULE" ] || [ ! -s "$CANONICAL_RULE" ]; then
-    printf 'ERROR: canonical rule missing or empty: %s\n' "$CANONICAL_RULE" >&2
-    exit 1
-  fi
-}
-
-require_canonical_skill() {
-  if [ ! -f "$CANONICAL_SKILL" ] || [ ! -s "$CANONICAL_SKILL" ]; then
-    printf 'ERROR: canonical skill missing or empty: %s\n' "$CANONICAL_SKILL" >&2
-    exit 1
+count_utf8_chars() {
+  file_path="$1"
+  if utf8_loc="$(detect_utf8_locale)"; then
+    LC_ALL="$utf8_loc" wc -m < "$file_path" | tr -d '[:space:]'
+  else
+    LC_ALL=C tr -d '\200-\277' < "$file_path" | LC_ALL=C wc -c | tr -d '[:space:]'
   fi
 }
 
-require_plugin_manifest() {
-  if [ ! -f "$PLUGIN_MANIFEST" ] || [ ! -s "$PLUGIN_MANIFEST" ]; then
-    printf 'ERROR: plugin manifest missing or empty: %s\n' "$PLUGIN_MANIFEST" >&2
+require_repo_file() {
+  file_path="$1"
+  label="$2"
+  if [ ! -f "$file_path" ] || [ ! -s "$file_path" ]; then
+    printf 'ERROR: %s missing or empty: %s\n' "$label" "$file_path" >&2
     exit 1
   fi
 }
 
 check_rule_budget() {
-  require_canonical_rule
-  utf8_loc="$(detect_utf8_locale)"
-  char_count="$(LC_ALL="$utf8_loc" wc -m < "$CANONICAL_RULE" | tr -d '[:space:]')"
+  require_repo_file "$CANONICAL_RULE" "canonical rule"
+  char_count="$(count_utf8_chars "$CANONICAL_RULE")"
+  byte_count="$(LC_ALL=C wc -c < "$CANONICAL_RULE" | tr -d '[:space:]')"
   if [ "$char_count" -gt 1500 ]; then
-    printf 'ERROR: canonical rule exceeds 1500 characters (%s > 1500): %s\n' "$char_count" "$CANONICAL_RULE" >&2
+    printf 'ERROR: canonical rule exceeds 1500 UTF-8 characters (%s > 1500): %s\n' "$char_count" "$CANONICAL_RULE" >&2
+    exit 1
+  fi
+  if [ "$byte_count" -gt 1500 ]; then
+    printf 'ERROR: canonical rule exceeds 1500 bytes (%s > 1500): %s\n' "$byte_count" "$CANONICAL_RULE" >&2
     exit 1
   fi
 }
@@ -83,46 +84,53 @@ copy_file_atomic() {
   mv "$tmp_file" "$dest"
 }
 
+try_clipboard_cmd() {
+  clip_file="$1"
+  tool_name="$2"
+  shift 2
+  if command -v "$tool_name" >/dev/null 2>&1 && "$tool_name" "$@" < "$clip_file" >/dev/null 2>&1; then
+    printf 'Copied canonical rule to clipboard via %s.\n' "$tool_name" >&2
+    return 0
+  fi
+  return 1
+}
+
 copy_to_clipboard() {
   src_file="$1"
-  if command -v pbcopy >/dev/null 2>&1; then
-    if pbcopy < "$src_file" >/dev/null 2>&1; then
-      printf 'Copied canonical rule to clipboard via pbcopy.\n' >&2
-      return 0
-    fi
+  if try_clipboard_cmd "$src_file" pbcopy; then return 0; fi
+  if [ -n "${WAYLAND_DISPLAY:-}" ] && try_clipboard_cmd "$src_file" wl-copy; then return 0; fi
+  if [ -n "${DISPLAY:-}" ]; then
+    if try_clipboard_cmd "$src_file" xclip -selection clipboard; then return 0; fi
+    if try_clipboard_cmd "$src_file" xsel --clipboard --input; then return 0; fi
   fi
-  if [ -n "${WAYLAND_DISPLAY:-}" ] && command -v wl-copy >/dev/null 2>&1; then
-    if wl-copy < "$src_file" >/dev/null 2>&1; then
-      printf 'Copied canonical rule to clipboard via wl-copy.\n' >&2
-      return 0
-    fi
-  fi
-  if [ -n "${DISPLAY:-}" ] && command -v xclip >/dev/null 2>&1; then
-    if xclip -selection clipboard < "$src_file" >/dev/null 2>&1; then
-      printf 'Copied canonical rule to clipboard via xclip.\n' >&2
-      return 0
-    fi
-  fi
-  if [ -n "${DISPLAY:-}" ] && command -v xsel >/dev/null 2>&1; then
-    if xsel --clipboard --input < "$src_file" >/dev/null 2>&1; then
-      printf 'Copied canonical rule to clipboard via xsel.\n' >&2
-      return 0
-    fi
-  fi
-  if command -v clip.exe >/dev/null 2>&1; then
-    if clip.exe < "$src_file" >/dev/null 2>&1; then
-      printf 'Copied canonical rule to clipboard via clip.exe.\n' >&2
-      return 0
-    fi
-  fi
+  if try_clipboard_cmd "$src_file" clip.exe; then return 0; fi
   printf 'Note: clipboard unavailable in this environment; continuing without copying.\n' >&2
   return 0
 }
 
+RULE_DESCRIPTION="Calibrated productive friction across reasoning, coding, writing, and decision-making."
+
+install_wrapped_rule() {
+  dest_file="$1"
+  shift
+  dest_dir="$(dirname -- "$dest_file")"
+  mkdir -p "$dest_dir"
+  tmp_file="$(mktemp "${dest_dir}/.unrot-tmp.XXXXXX")"
+  {
+    printf -- '---\n'
+    for fm_line in "$@"; do
+      printf '%s\n' "$fm_line"
+    done
+    printf -- '---\n'
+    cat "$CANONICAL_RULE"
+  } > "$tmp_file"
+  mv "$tmp_file" "$dest_file"
+}
+
 install_antigravity_plugin() {
-  require_plugin_manifest
-  require_canonical_rule
-  require_canonical_skill
+  require_repo_file "$PLUGIN_MANIFEST" "plugin manifest"
+  check_rule_budget
+  require_repo_file "$CANONICAL_SKILL" "canonical skill"
 
   plugin_dest="${HOME}/.gemini/config/plugins/unrot-your-brain"
   copy_file_atomic "$PLUGIN_MANIFEST" "$plugin_dest/plugin.json"
@@ -138,20 +146,12 @@ install_antigravity_plugin() {
 }
 
 install_antigravity_rule() {
-  require_canonical_rule
+  check_rule_budget
 
   rule_dest="${HOME}/.gemini/config/rules/unrot-your-brain.md"
-  rule_dir="$(dirname -- "$rule_dest")"
-  mkdir -p "$rule_dir"
-  tmp_file="$(mktemp "${rule_dir}/.unrot-tmp.XXXXXX")"
-  {
-    printf -- '---\n'
-    printf 'trigger: always_on\n'
-    printf 'description: "Calibrated productive friction across reasoning, coding, writing, and decision-making."\n'
-    printf -- '---\n'
-    cat "$CANONICAL_RULE"
-  } > "$tmp_file"
-  mv "$tmp_file" "$rule_dest"
+  install_wrapped_rule "$rule_dest" \
+    "trigger: always_on" \
+    "description: \"$RULE_DESCRIPTION\""
 
   dual_plugin="${HOME}/.gemini/config/plugins/unrot-your-brain/plugin.json"
   if [ -e "$dual_plugin" ]; then
@@ -174,6 +174,27 @@ write_managed_block() {
   printf '%s\n' "$END_MARKER"
 }
 
+count_marker_positions() {
+  target_file="$1"
+  awk -v begin_marker="$BEGIN_MARKER" -v end_marker="$END_MARKER" '
+    {
+      line = $0
+      sub(/\r$/, "", line)
+    }
+    line == begin_marker {
+      begin_count++
+      if (first_begin_line == 0) first_begin_line = NR
+    }
+    line == end_marker {
+      end_count++
+      if (first_end_line == 0) first_end_line = NR
+    }
+    END {
+      printf "%d %d %d %d\n", begin_count + 0, end_count + 0, first_begin_line + 0, first_end_line + 0
+    }
+  ' "$target_file"
+}
+
 upsert_marker_section() {
   target_file="$1"
   rule_file="$2"
@@ -188,27 +209,22 @@ upsert_marker_section() {
     return 0
   fi
 
-  marker_stats="$(awk -v b="$BEGIN_MARKER" -v e="$END_MARKER" '
-    $0 == b { bc++; if (bl == 0) bl = NR }
-    $0 == e { ec++; if (el == 0) el = NR }
-    END { printf "%d %d %d %d\n", bc + 0, ec + 0, bl + 0, el + 0 }
-  ' "$target_file")"
+  marker_counts="$(count_marker_positions "$target_file")"
+  set -- $marker_counts
+  begin_count="$1"
+  end_count="$2"
+  begin_line="$3"
+  end_line="$4"
 
-  set -- $marker_stats
-  bc="$1"
-  ec="$2"
-  bl="$3"
-  el="$4"
-
-  if [ "$bc" -eq 0 ] && [ "$ec" -eq 0 ]; then
+  if [ "$begin_count" -eq 0 ] && [ "$end_count" -eq 0 ]; then
     {
       cat "$target_file"
-      nl1="$(tail -c 1 "$target_file" | wc -l | tr -d '[:space:]')"
-      if [ "$nl1" -eq 0 ]; then
+      trailing_newlines_last_byte="$(tail -c 1 "$target_file" | wc -l | tr -d '[:space:]')"
+      if [ "$trailing_newlines_last_byte" -eq 0 ]; then
         printf '\n\n'
       else
-        nl2="$(tail -c 2 "$target_file" | wc -l | tr -d '[:space:]')"
-        if [ "$nl2" -lt 2 ]; then
+        trailing_newlines_last_two="$(tail -c 2 "$target_file" | wc -l | tr -d '[:space:]')"
+        if [ "$trailing_newlines_last_two" -lt 2 ]; then
           printf '\n'
         fi
       fi
@@ -218,13 +234,13 @@ upsert_marker_section() {
     return 0
   fi
 
-  if [ "$bc" -eq 1 ] && [ "$ec" -eq 1 ] && [ "$bl" -lt "$el" ]; then
+  if [ "$begin_count" -eq 1 ] && [ "$end_count" -eq 1 ] && [ "$begin_line" -lt "$end_line" ]; then
     {
-      if [ "$bl" -gt 1 ]; then
-        head -n "$((bl - 1))" "$target_file"
+      if [ "$begin_line" -gt 1 ]; then
+        head -n "$((begin_line - 1))" "$target_file"
       fi
       write_managed_block "$rule_file"
-      tail -n "+$((el + 1))" "$target_file"
+      tail -n "+$((end_line + 1))" "$target_file"
     } > "$tmp_file"
     mv "$tmp_file" "$target_file"
     return 0
@@ -236,8 +252,8 @@ upsert_marker_section() {
 }
 
 install_claude() {
-  require_canonical_rule
-  require_canonical_skill
+  check_rule_budget
+  require_repo_file "$CANONICAL_SKILL" "canonical skill"
 
   claude_rule_dest="${HOME}/.claude/CLAUDE.md"
   claude_skill_dest="${HOME}/.claude/skills/think-first/SKILL.md"
@@ -251,21 +267,13 @@ install_claude() {
 install_cursor() {
   workspace="$1"
   do_copy="$2"
-  require_canonical_rule
+  check_rule_budget
 
   cursor_dest="${workspace}/.cursor/rules/unrot-your-brain.mdc"
-  cursor_dir="$(dirname -- "$cursor_dest")"
-  mkdir -p "$cursor_dir"
-  tmp_file="$(mktemp "${cursor_dir}/.unrot-tmp.XXXXXX")"
-  {
-    printf -- '---\n'
-    printf 'description: "Calibrated productive friction across reasoning, coding, writing, and decision-making."\n'
-    printf 'globs:\n'
-    printf 'alwaysApply: true\n'
-    printf -- '---\n'
-    cat "$CANONICAL_RULE"
-  } > "$tmp_file"
-  mv "$tmp_file" "$cursor_dest"
+  install_wrapped_rule "$cursor_dest" \
+    "description: \"$RULE_DESCRIPTION\"" \
+    "globs:" \
+    "alwaysApply: true"
 
   if [ "$do_copy" -eq 1 ]; then
     copy_to_clipboard "$CANONICAL_RULE"
@@ -277,7 +285,7 @@ install_cursor() {
 }
 
 install_codex() {
-  require_canonical_rule
+  check_rule_budget
 
   codex_dir="${CODEX_HOME:-${HOME}/.codex}"
   codex_rule_dest="${codex_dir}/AGENTS.md"
@@ -428,6 +436,11 @@ done
 
 if [ "$has_workspace" -eq 1 ] && [ "$target_cursor" -eq 0 ]; then
   printf 'ERROR: --workspace can only be used together with --cursor\n' >&2
+  exit 2
+fi
+
+if [ "$opt_copy" -eq 1 ] && [ "$target_web" -eq 0 ] && [ "$target_cursor" -eq 0 ]; then
+  printf 'ERROR: --copy can only be used together with --web/--export or --cursor\n' >&2
   exit 2
 fi
 
