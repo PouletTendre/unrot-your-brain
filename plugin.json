@@ -1,0 +1,24 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "unrot-your-brain",
+  "displayName": "Unrot Your Brain",
+  "version": "0.1.0",
+  "description": "Calibrated productive friction rule and opt-in /think-first skill that preserve human critical thinking across AI domains.",
+  "suggestedPrompts": [
+    "/think-first Test my mental model on this problem before showing the solution",
+    "Challenge my reasoning for blind spots, trade-offs, and simpler options"
+  ],
+  "author": {
+    "name": "Noah Lerou",
+    "url": "https://github.com/PouletTendre"
+  },
+  "homepage": "https://github.com/PouletTendre/unrot-your-brain",
+  "repository": "https://github.com/PouletTendre/unrot-your-brain",
+  "keywords": [
+    "critical-thinking",
+    "productive-friction",
+    "socratic",
+    "learning",
+    "anti-sycophancy"
+  ]
+}
