@@ -4,6 +4,9 @@ set -euo pipefail
 SELF_PATH="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")"
 REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 
+# shellcheck source=tests/lib.sh
+. "$(dirname -- "$SELF_PATH")/lib.sh"
+
 validate_manifest() {
   local plugin_dir="$1"
   local manifest_path="$plugin_dir/plugin.json"
@@ -491,6 +494,7 @@ for sdir in skill_dirs:
             print("ERROR: think-first SKILL.md must remain portable across Antigravity and Claude Code without platform-specific tool syntax", file=sys.stderr)
             sys.exit(1)
 PY
+  assert_no_avoided_glossary_terms "skills/think-first/SKILL.md" "$required_skill"
 }
 
 validate_plugin() {
@@ -518,33 +522,6 @@ fi
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-assert_passes() {
-  local label="$1"
-  local plugin_dir="$2"
-  if ! "$SELF_PATH" --validate "$plugin_dir" >/dev/null 2>&1; then
-    printf 'FAIL [%s]: expected plugin validation to pass for %s\n' "$label" "$plugin_dir" >&2
-    "$SELF_PATH" --validate "$plugin_dir" || true
-    return 1
-  fi
-}
-
-assert_fails() {
-  local label="$1"
-  local plugin_dir="$2"
-  local expected_err="${3:-}"
-  local err_out
-
-  if err_out="$("$SELF_PATH" --validate "$plugin_dir" 2>&1 >/dev/null)"; then
-    printf 'FAIL [%s]: expected plugin validation to fail for %s\n' "$label" "$plugin_dir" >&2
-    return 1
-  fi
-
-  if [ -n "$expected_err" ] && ! printf '%s\n' "$err_out" | grep -qF "$expected_err"; then
-    printf 'FAIL [%s]: expected error containing "%s", got: %s\n' "$label" "$expected_err" "$err_out" >&2
-    return 1
-  fi
-}
-
 make_valid_plugin() {
   local dir="$1"
   mkdir -p "$dir/rules" "$dir/skills/think-first"
@@ -558,18 +535,7 @@ make_valid_plugin() {
   "repository": "https://github.com/example/sample-friction"
 }
 EOF
-  cat > "$dir/rules/AGENTS.md" <<'EOF'
-Apply calibrated thinking support across all domains including coding, writing, strategy, research, learning, and decision-making.
-Always respond in the user's language.
-Keep effort proportional to stakes and ambiguity: handle trivial, unambiguous requests directly with zero ceremony.
-When a prompt is ambiguous or underspecified, list your assumptions and possible interpretations and ask which one is meant before proceeding.
-When instructions conflict or premises contain contradictions or confusion, highlight them directly rather than glossing over them.
-For consequential choices, lay out 2-3 concrete options with their trade-offs and explicitly state when a simpler approach is available.
-Avoid reflexive agreement: test weak reasoning, blind spots, and edge cases neutrally, critiquing the reasoning rather than the person.
-On complex or unfamiliar topics and errors, avoid black-box replies by briefly explaining the root cause or mental model.
-Adapt style naturally in prose or short bullets; avoid rigid template headers on every reply.
-If told "just do it", "mode rapide", or "skip questions", proceed immediately without blocking or lecturing, closing with one short line noting key assumptions made.
-EOF
+  write_valid_rule_fixture "$dir/rules/AGENTS.md"
   cat > "$dir/skills/think-first/SKILL.md" <<'EOF'
 ---
 name: think-first

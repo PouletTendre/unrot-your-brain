@@ -4,6 +4,9 @@ set -euo pipefail
 SELF_PATH="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")"
 REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 
+# shellcheck source=tests/lib.sh
+. "$(dirname -- "$SELF_PATH")/lib.sh"
+
 validate_repo_readme() {
   local repo_dir="$1"
   local readme_path="$repo_dir/README.md"
@@ -120,6 +123,35 @@ if rule_norm and rule_norm in outside_norm:
         file=sys.stderr,
     )
     sys.exit(1)
+
+rule_char_count = len(rule_text)
+outside_prose_for_counts = re.sub(r"\[([^\]]*)\]\([^)]+\)", r"\1", outside_text)
+outside_prose_for_counts = re.sub(r"`[^`\n]+`", " ", outside_prose_for_counts)
+for cm in re.finditer(r"(\b\d[\d,]*\b)\s*(?:-|\s+)?char(?:acter)?s?\b", outside_prose_for_counts, re.IGNORECASE):
+    raw_num = cm.group(1)
+    num_val = int(raw_num.replace(",", ""))
+    prefix_ctx = outside_prose_for_counts[max(0, cm.start() - 40) : cm.start()]
+    suffix_ctx = outside_prose_for_counts[cm.end() : cm.end() + 40]
+    is_limit_phrase = bool(
+        re.search(
+            r"(?:under|below|within|<=|≤|<|at\s+or\s+below|at\s+most|up\s+to|caps?(?:\s+\w+){0,3}\s+at|enforces?\s+a|max(?:imum)?(?:\s+of)?)\s*$",
+            prefix_ctx,
+            re.IGNORECASE,
+        )
+        or re.match(
+            r"^\s*(?:limit|cap|ceiling|budget|Custom\s+Instructions\s+limit)\b",
+            suffix_ctx,
+            re.IGNORECASE,
+        )
+    )
+    if is_limit_phrase and num_val in (1500, 3000, 5000, 8000):
+        continue
+    if num_val != rule_char_count:
+        print(
+            f"ERROR: README.md embeds stale character count '{raw_num}' mismatching rules/AGENTS.md ({rule_char_count} characters)",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
 def require_prose(pattern: str, msg: str) -> None:
     if not re.search(pattern, outside_norm, re.IGNORECASE):
@@ -254,107 +286,16 @@ require_web(r"Settings\s*->\s*Your\s+Claude\s*->\s*Instructions", "must document
 require_web(r"Gemini", "must include a Gemini web setup section")
 require_web(r"Saved\s+info|Instructions\s+for\s+Gemini", "must document Gemini Saved info / Instructions for Gemini setting")
 require_web(r"\bGems?\b", "must document Gemini Gems setup for /think-first")
-
-# Relative Markdown link extraction & resolution
-def extract_relative_links(md_text: str):
-    stripped = re.sub(r"(?:^|\n)[ \t]*```[\s\S]*?\n[ \t]*```[ \t]*(?=\n|\Z)", "\n", md_text)
-    stripped = re.sub(r"`[^`\n]+`", " ", stripped)
-    links = []
-    for m in re.finditer(r"!?\[[^\]]*\]\(([^)\n]+)\)", stripped):
-        raw_target = m.group(1).strip()
-        if not raw_target:
-            continue
-        if raw_target.startswith("<") and ">" in raw_target:
-            raw_target = raw_target[1 : raw_target.index(">")].strip()
-        else:
-            raw_target = re.split(r"\s+", raw_target, maxsplit=1)[0]
-        if re.match(r"^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//|#)", raw_target):
-            continue
-        path_part = raw_target.split("#", 1)[0].split("?", 1)[0]
-        if path_part:
-            links.append(path_part)
-    return links
-
-doc_files_to_check = [
-    readme_path,
-    os.path.join(repo_dir, "docs", "SCIENCE.md"),
-    os.path.join(repo_dir, "docs", "EVALS.md"),
-]
-
-readme_resolved_targets = set()
-for src_file in doc_files_to_check:
-    if not os.path.isfile(src_file):
-        print(f"ERROR: expected documentation file missing for link check: {os.path.relpath(src_file, repo_dir)}", file=sys.stderr)
-        sys.exit(1)
-    with open(src_file, "r", encoding="utf-8") as df:
-        src_text = df.read()
-    src_dir = os.path.dirname(os.path.abspath(src_file))
-    for rel_target in extract_relative_links(src_text):
-        resolved = os.path.realpath(os.path.join(src_dir, rel_target))
-        if not (resolved == repo_real or resolved.startswith(repo_real + os.sep)):
-            print(
-                f"ERROR: relative link '{rel_target}' in {os.path.relpath(src_file, repo_dir)} escapes repository root",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-        if not os.path.exists(resolved):
-            print(
-                f"ERROR: broken relative link '{rel_target}' in {os.path.relpath(src_file, repo_dir)}",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-        if os.path.abspath(src_file) == os.path.abspath(readme_path):
-            readme_resolved_targets.add(os.path.relpath(resolved, repo_real).replace(os.sep, "/"))
-
-required_readme_doc_links = (
-    "docs/SCIENCE.md",
-    "docs/EVALS.md",
-    "GLOSSARY.md",
-    "docs/adr/0001-medium-friction-always-on-plus-opt-in-socratic.md",
-    "docs/adr/0002-single-canonical-rule-under-1500-chars.md",
-)
-for req_doc in required_readme_doc_links:
-    if req_doc not in readme_resolved_targets:
-        print(f"ERROR: README.md must contain a relative Markdown link to '{req_doc}'", file=sys.stderr)
-        sys.exit(1)
-
-# Strip fenced code blocks, inline code spans, and URLs before checking deprecated GLOSSARY _Avoid_ prose terms
-prose_only = re.sub(r"(?:^|\n)[ \t]*```[\s\S]*?\n[ \t]*```[ \t]*(?=\n|\Z)", "\n", outside_text)
-prose_only = re.sub(r"`[^`\n]+`", " ", prose_only)
-prose_only = re.sub(r"https?://\S+", " ", prose_only)
-prose_only = re.sub(r"\s+", " ", prose_only).strip()
-
-avoid_terms = (
-    ("brainrot / brain rot", r"\bbrain\s*rot\b"),
-    ("automation", r"\bautomation\b"),
-    ("delegation", r"\bdelegation\b"),
-    ("guardrail", r"\bguardrails?\b"),
-    ("obstacle", r"\bobstacles?\b"),
-    ("slow mode", r"\bslow\s+mode\b"),
-    ("blocker", r"\bblockers?\b"),
-    ("confirmation prompt", r"\bconfirmation\s+prompts?\b"),
-    ("workflow", r"\bworkflows?\b"),
-    ("system prompt", r"\bsystem\s+prompts?\b"),
-    ("default mode", r"\bdefault\s+mode\b"),
-    ("contrarianism", r"\bcontrarianism\b"),
-    ("devil's advocate", r"\bdevil'?s\s+advocate\b"),
-    ("pushback", r"\bpushback\b"),
-    ("strict mode", r"\bstrict\s+mode\b"),
-    ("uniform friction", r"\buniform\s+friction\b"),
-    ("override", r"\boverrid(?:e|es|ing)\b"),
-    ("disable", r"\bdisabl(?:e|ed|es|ing)\b"),
-    ("silent skip", r"\bsilent\s+skip\b"),
-    ("always-on skill", r"\balways[- ]on\s+skill\b"),
-)
-for term_label, pat in avoid_terms:
-    if re.search(pat, prose_only, re.IGNORECASE):
-        print(f"ERROR: README.md uses deprecated GLOSSARY.md _Avoid_ term '{term_label}' in prose", file=sys.stderr)
-        sys.exit(1)
-
-if re.search(r"/think-first\s+(?:is|as|acts?\s+as|serves?\s+as|runs?\s+as)\s+(?:an?\s+)?always[- ]on\s+rule", prose_only, re.IGNORECASE):
-    print("ERROR: README.md conflates /think-first Companion Skill with Always-On Rule", file=sys.stderr)
-    sys.exit(1)
 PY
+
+  assert_valid_relative_links "$repo_dir" "$readme_path" \
+    --require "docs/SCIENCE.md" \
+    --require "docs/EVALS.md" \
+    --require "GLOSSARY.md" \
+    --require "docs/adr/0001-medium-friction-always-on-plus-opt-in-socratic.md" \
+    --require "docs/adr/0002-single-canonical-rule-under-1500-chars.md"
+
+  assert_no_avoided_glossary_terms "README.md" "$readme_path" --exclude-block "canonical-rule"
 }
 
 if [ "${1:-}" = "--validate" ]; then
@@ -369,33 +310,6 @@ fi
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-assert_passes() {
-  local label="$1"
-  local repo_dir="$2"
-  if ! "$SELF_PATH" --validate "$repo_dir" >/dev/null 2>&1; then
-    printf 'FAIL [%s]: expected README validation to pass for %s\n' "$label" "$repo_dir" >&2
-    "$SELF_PATH" --validate "$repo_dir" || true
-    return 1
-  fi
-}
-
-assert_fails() {
-  local label="$1"
-  local repo_dir="$2"
-  local expected_err="${3:-}"
-  local err_out
-
-  if err_out="$("$SELF_PATH" --validate "$repo_dir" 2>&1 >/dev/null)"; then
-    printf 'FAIL [%s]: expected README validation to fail for %s\n' "$label" "$repo_dir" >&2
-    return 1
-  fi
-
-  if [ -n "$expected_err" ] && ! printf '%s\n' "$err_out" | grep -qF "$expected_err"; then
-    printf 'FAIL [%s]: expected error containing "%s", got: %s\n' "$label" "$expected_err" "$err_out" >&2
-    return 1
-  fi
-}
-
 make_valid_repo_fixture() {
   local dir="$1"
   mkdir -p "$dir/rules" "$dir/docs/adr"
@@ -408,14 +322,8 @@ EOF
   printf '# Glossary Fixture\n' > "$dir/GLOSSARY.md"
   printf '# ADR 0001 Fixture\n' > "$dir/docs/adr/0001-medium-friction-always-on-plus-opt-in-socratic.md"
   printf '# ADR 0002 Fixture\n' > "$dir/docs/adr/0002-single-canonical-rule-under-1500-chars.md"
-  cat > "$dir/docs/SCIENCE.md" <<'EOF'
-# Science Fixture
-See [Glossary](../GLOSSARY.md) and [ADR-0001](adr/0001-medium-friction-always-on-plus-opt-in-socratic.md).
-EOF
-  cat > "$dir/docs/EVALS.md" <<'EOF'
-# Evals Fixture
-See [ADR-0002](adr/0002-single-canonical-rule-under-1500-chars.md).
-EOF
+  printf '# Science Fixture\n' > "$dir/docs/SCIENCE.md"
+  printf '# Evals Fixture\n' > "$dir/docs/EVALS.md"
   cat > "$dir/install.sh" <<'EOF'
 #!/usr/bin/env sh
 if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
@@ -518,6 +426,10 @@ cp -r "$VALID_REPO" "$TMP_DIR/rule-updated-only"
 printf 'Extra line in rule.\n' >> "$TMP_DIR/rule-updated-only/rules/AGENTS.md"
 assert_fails "stale README when rules/AGENTS.md changes rejected" "$TMP_DIR/rule-updated-only" "drifted from rules/AGENTS.md"
 
+cp -r "$VALID_REPO" "$TMP_DIR/stale-char-count"
+sed 's/and the opt-in/and (1,462 characters) the opt-in/' "$VALID_REPO/README.md" > "$TMP_DIR/stale-char-count/README.md"
+assert_fails "stale hardcoded rule character count in README.md rejected" "$TMP_DIR/stale-char-count" "stale character count"
+
 cp -r "$VALID_REPO" "$TMP_DIR/dup-outside-markers"
 {
   cat "$VALID_REPO/README.md"
@@ -608,14 +520,6 @@ assert_fails "missing link to docs/SCIENCE.md rejected" "$TMP_DIR/missing-doc-li
 cp -r "$VALID_REPO" "$TMP_DIR/broken-readme-link"
 printf '\nSee [Broken](docs/MISSING.md).\n' >> "$TMP_DIR/broken-readme-link/README.md"
 assert_fails "broken relative link in README.md rejected" "$TMP_DIR/broken-readme-link" "broken relative link 'docs/MISSING.md' in README.md"
-
-cp -r "$VALID_REPO" "$TMP_DIR/broken-science-link"
-printf '\nSee [Missing ADR](adr/9999-missing.md).\n' >> "$TMP_DIR/broken-science-link/docs/SCIENCE.md"
-assert_fails "broken relative link in docs/SCIENCE.md rejected" "$TMP_DIR/broken-science-link" "broken relative link 'adr/9999-missing.md' in docs/SCIENCE.md"
-
-cp -r "$VALID_REPO" "$TMP_DIR/broken-evals-link"
-printf '\nSee [Missing](../NOPE.md).\n' >> "$TMP_DIR/broken-evals-link/docs/EVALS.md"
-assert_fails "broken relative link in docs/EVALS.md rejected" "$TMP_DIR/broken-evals-link" "broken relative link '../NOPE.md' in docs/EVALS.md"
 
 # Live repository README validation
 "$SELF_PATH" --validate "$REPO_ROOT"

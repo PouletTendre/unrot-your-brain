@@ -5,6 +5,9 @@ SELF_PATH="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")"
 REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 RULE_VALIDATOR="$REPO_ROOT/tests/test-rule.sh"
 
+# shellcheck source=tests/lib.sh
+. "$(dirname -- "$SELF_PATH")/lib.sh"
+
 validate_docs_dir() {
   local docs_dir="$1"
   local rule_file="${2:-}"
@@ -326,60 +329,14 @@ for term in required_glossary_terms:
     if not re.search(rf"\b{re.escape(term)}s?\b", combined_norm, re.IGNORECASE):
         print(f"ERROR: docs must use canonical GLOSSARY.md term '{term}'", file=sys.stderr)
         sys.exit(1)
-
-cited_title_patterns = (
-    r"Generative\s+AI\s+without\s+guardrails\s+can\s+harm\s+learning(?::\s*Evidence\s+from\s+high\s+school\s+mathematics)?",
-    r"Your\s+Brain\s+on\s+ChatGPT:\s*Accumulation\s+of\s+Cognitive\s+Debt\s+when\s+Using\s+an\s+AI\s+Assistant\s+for\s+Essay\s+Writing\s+Task",
-    r"How\s+AI\s+Impacts\s+Skill\s+Formation",
-    r"How\s+AI\s+assistance\s+impacts\s+the\s+formation\s+of\s+coding\s+skills",
-    r"The\s+Impact\s+of\s+Generative\s+AI\s+on\s+Critical\s+Thinking:\s*Self-Reported\s+Reductions\s+in\s+Cognitive\s+Effort\s+and\s+Confidence\s+Effects\s+From\s+a\s+Survey\s+of\s+Knowledge\s+Workers",
-    r"AI\s+Tools\s+in\s+Society:\s*Impacts\s+on\s+Cognitive\s+Offloading\s+and\s+the\s+Future\s+of\s+Critical\s+Thinking",
-    r"Thinking[—\-–]+Fast,\s*Slow,\s*and\s*Artificial:\s*How\s+AI\s+is\s+Reshaping\s+Human\s+Reasoning\s+and\s+the\s+Rise\s+of\s+Cognitive\s+Surrender",
-    r"To\s+Trust\s+or\s+to\s+Think:\s*Cognitive\s+Forcing\s+Functions\s+Can\s+Reduce\s+Overreliance\s+on\s+AI\s+in\s+AI-Assisted\s+Decision-Making",
-    r"Feeling\s+Right\s+vs\.\s*Being\s+Right:\s*How\s+AI\s+Sycophancy\s+Affects\s+Value-Laden\s+Deliberation",
-    r"Who\s+Thinks\s+First\?\s*Designing\s+Productive\s+Friction\s+with\s+Engage-to-Unlock\s+GenAI",
-    r'["“\']AI\s+Delegation["”\']',
-)
-
-def strip_literal_citations(text: str) -> str:
-    cleaned = text
-    for pat in cited_title_patterns:
-        cleaned = re.sub(pat, " [CITED_LITERAL] ", cleaned, flags=re.IGNORECASE)
-    return cleaned
-
-avoid_terms = (
-    ("brainrot / brain rot", r"\bbrain\s*rot\b"),
-    ("automation", r"\bautomation\b"),
-    ("delegation", r"\bdelegation\b"),
-    ("guardrail", r"\bguardrails?\b"),
-    ("obstacle", r"\bobstacles?\b"),
-    ("slow mode", r"\bslow\s+mode\b"),
-    ("blocker", r"\bblockers?\b"),
-    ("confirmation prompt", r"\bconfirmation\s+prompts?\b"),
-    ("workflow", r"\bworkflows?\b"),
-    ("system prompt", r"\bsystem\s+prompts?\b"),
-    ("default mode", r"\bdefault\s+mode\b"),
-    ("contrarianism", r"\bcontrarianism\b"),
-    ("devil's advocate", r"\bdevil'?s\s+advocate\b"),
-    ("pushback", r"\bpushback\b"),
-    ("strict mode", r"\bstrict\s+mode\b"),
-    ("uniform friction", r"\buniform\s+friction\b"),
-    ("override", r"\boverrid(?:e|es|ing)\b"),
-    ("disable", r"\bdisabl(?:e|ed|es|ing)\b"),
-    ("silent skip", r"\bsilent\s+skip\b"),
-    ("always-on skill", r"\balways[- ]on\s+skill\b"),
-)
-
-for doc_label, raw_text in (("SCIENCE.md", science_text), ("EVALS.md", evals_text)):
-    prose = strip_literal_citations(normalize(raw_text))
-    for term_label, pat in avoid_terms:
-        if re.search(pat, prose, re.IGNORECASE):
-            print(f"ERROR: {doc_label} uses deprecated GLOSSARY.md _Avoid_ term '{term_label}' in prose", file=sys.stderr)
-            sys.exit(1)
-    if re.search(r"/think-first\s+(?:is|as|acts?\s+as|serves?\s+as|runs?\s+as)\s+(?:an?\s+)?always[- ]on\s+rule", prose, re.IGNORECASE):
-        print(f"ERROR: {doc_label} conflates /think-first Companion Skill with Always-On Rule", file=sys.stderr)
-        sys.exit(1)
 PY
+
+  assert_no_avoided_glossary_terms "SCIENCE.md" "$science_path" --strip-citations
+  assert_no_avoided_glossary_terms "EVALS.md" "$evals_path" --strip-citations
+
+  local link_root
+  link_root="$(CDPATH= cd -- "$docs_dir/.." && pwd)"
+  assert_valid_relative_links "$link_root" "$science_path" "$evals_path"
 }
 
 usage() {
@@ -412,69 +369,17 @@ fi
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-assert_passes() {
-  local label="$1"
-  local docs_dir="$2"
-  local rule_file="${3:-}"
-  if [ -n "$rule_file" ]; then
-    if ! "$SELF_PATH" --validate "$docs_dir" --rule "$rule_file" >/dev/null 2>&1; then
-      printf 'FAIL [%s]: expected docs validation to pass for %s\n' "$label" "$docs_dir" >&2
-      "$SELF_PATH" --validate "$docs_dir" --rule "$rule_file" || true
-      return 1
-    fi
-  else
-    if ! "$SELF_PATH" --validate "$docs_dir" >/dev/null 2>&1; then
-      printf 'FAIL [%s]: expected docs validation to pass for %s\n' "$label" "$docs_dir" >&2
-      "$SELF_PATH" --validate "$docs_dir" || true
-      return 1
-    fi
-  fi
-}
-
-assert_fails() {
-  local label="$1"
-  local docs_dir="$2"
-  local expected_err="${3:-}"
-  local rule_file="${4:-}"
-  local err_out
-
-  if [ -n "$rule_file" ]; then
-    if err_out="$("$SELF_PATH" --validate "$docs_dir" --rule "$rule_file" 2>&1 >/dev/null)"; then
-      printf 'FAIL [%s]: expected docs validation to fail for %s\n' "$label" "$docs_dir" >&2
-      return 1
-    fi
-  else
-    if err_out="$("$SELF_PATH" --validate "$docs_dir" 2>&1 >/dev/null)"; then
-      printf 'FAIL [%s]: expected docs validation to fail for %s\n' "$label" "$docs_dir" >&2
-      return 1
-    fi
-  fi
-
-  if [ -n "$expected_err" ] && ! printf '%s\n' "$err_out" | grep -qF "$expected_err"; then
-    printf 'FAIL [%s]: expected error containing "%s", got: %s\n' "$label" "$expected_err" "$err_out" >&2
-    return 1
-  fi
-}
-
 make_valid_repo_fixture() {
   local dir="$1"
-  mkdir -p "$dir/docs" "$dir/rules"
-  cat > "$dir/rules/AGENTS.md" <<'EOF'
-Apply calibrated thinking support across all domains including coding, writing, strategy, research, learning, and decision-making.
-Always respond in the user's language.
-Keep effort proportional to stakes and ambiguity: handle trivial, unambiguous requests directly with zero ceremony.
-When a prompt is ambiguous or underspecified, list your assumptions and possible interpretations and ask which one is meant before proceeding.
-When instructions conflict or premises contain contradictions or confusion, highlight them directly rather than glossing over them.
-For consequential choices, lay out 2-3 concrete options with their trade-offs and explicitly state when a simpler approach is available.
-Avoid reflexive agreement: test weak reasoning, blind spots, and edge cases neutrally, critiquing the reasoning rather than the person.
-On complex or unfamiliar topics and errors, avoid black-box replies by briefly explaining the root cause or mental model.
-Adapt style naturally in prose or short bullets; avoid rigid template headers on every reply.
-If told "just do it", "mode rapide", or "skip questions", proceed immediately without blocking or lecturing, closing with one short line noting key assumptions made.
-EOF
+  mkdir -p "$dir/docs/adr" "$dir/rules"
+  write_valid_rule_fixture "$dir/rules/AGENTS.md"
+  printf '# Glossary Fixture\n' > "$dir/GLOSSARY.md"
+  printf '# ADR 0001 Fixture\n' > "$dir/docs/adr/0001-medium-friction-always-on-plus-opt-in-socratic.md"
+  printf '# ADR 0002 Fixture\n' > "$dir/docs/adr/0002-single-canonical-rule-under-1500-chars.md"
   cat > "$dir/docs/SCIENCE.md" <<'EOF'
 # Evidence Synthesis Fixture
 
-This note grounds our Always-On Rule and Companion Skill in empirical Productive Friction research.
+This note grounds our Always-On Rule and Companion Skill in empirical Productive Friction research ([GLOSSARY.md](../GLOSSARY.md), [ADR-0001](adr/0001-medium-friction-always-on-plus-opt-in-socratic.md)).
 
 ## Study Summaries
 
@@ -557,7 +462,7 @@ EOF
 
 VALID_REPO="$TMP_DIR/valid-repo"
 make_valid_repo_fixture "$VALID_REPO"
-assert_passes "valid fixture docs accepted" "$VALID_REPO/docs" "$VALID_REPO/rules/AGENTS.md"
+assert_passes "valid fixture docs accepted" "$VALID_REPO/docs" --rule "$VALID_REPO/rules/AGENTS.md"
 
 cp -r "$VALID_REPO" "$TMP_DIR/missing-science"
 rm -f "$TMP_DIR/missing-science/docs/SCIENCE.md"
@@ -573,11 +478,11 @@ assert_fails "empty SCIENCE.md rejected" "$TMP_DIR/empty-science/docs" "is empty
 
 cp -r "$VALID_REPO" "$TMP_DIR/dup-rule-in-science"
 cat "$VALID_REPO/rules/AGENTS.md" >> "$TMP_DIR/dup-rule-in-science/docs/SCIENCE.md"
-assert_fails "SCIENCE.md duplicating canonical rule rejected" "$TMP_DIR/dup-rule-in-science/docs" "duplicates canonical rules/AGENTS.md" "$TMP_DIR/dup-rule-in-science/rules/AGENTS.md"
+assert_fails "SCIENCE.md duplicating canonical rule rejected" "$TMP_DIR/dup-rule-in-science/docs" "duplicates canonical rules/AGENTS.md" --rule "$TMP_DIR/dup-rule-in-science/rules/AGENTS.md"
 
 cp -r "$VALID_REPO" "$TMP_DIR/bloated-rule"
 printf '\nSee Kosmyna et al. (2025) for details.\n' >> "$TMP_DIR/bloated-rule/rules/AGENTS.md"
-assert_fails "bloated canonical rule with citations rejected" "$TMP_DIR/bloated-rule/docs" "canonical rule failed validation" "$TMP_DIR/bloated-rule/rules/AGENTS.md"
+assert_fails "bloated canonical rule with citations rejected" "$TMP_DIR/bloated-rule/docs" "canonical rule failed validation" --rule "$TMP_DIR/bloated-rule/rules/AGENTS.md"
 
 # Slice 2 negative fixtures: Studies 1-5 nuances & limitations
 cp -r "$VALID_REPO" "$TMP_DIR/missing-kosmyna-critique"
@@ -659,7 +564,7 @@ cp -r "$VALID_REPO" "$TMP_DIR/evals-missing-zero-ceremony"
 sed 's/zero ceremony/standard checklist/g' "$VALID_REPO/docs/EVALS.md" > "$TMP_DIR/evals-missing-zero-ceremony/docs/EVALS.md"
 assert_fails "EVALS.md missing zero ceremony Proportionality check rejected" "$TMP_DIR/evals-missing-zero-ceremony/docs" "zero ceremony"
 
-# Slice 6 negative fixtures: GLOSSARY.md prose discipline
+# Slice 6 negative fixtures: GLOSSARY.md prose discipline & relative doc links
 cp -r "$VALID_REPO" "$TMP_DIR/prose-guardrail"
 printf '\nUse a strong guardrail in daily work.\n' >> "$TMP_DIR/prose-guardrail/docs/SCIENCE.md"
 assert_fails "prose guardrail outside cited title rejected" "$TMP_DIR/prose-guardrail/docs" "guardrail"
@@ -692,9 +597,21 @@ cp -r "$VALID_REPO" "$TMP_DIR/conflated-skill-role"
 printf '\nRun /think-first as an always-on rule.\n' >> "$TMP_DIR/conflated-skill-role/docs/EVALS.md"
 assert_fails "conflating /think-first with Always-On Rule rejected" "$TMP_DIR/conflated-skill-role/docs" "conflates /think-first"
 
-mkdir -p "$TMP_DIR/standalone-docs"
-cp "$VALID_REPO/docs/SCIENCE.md" "$VALID_REPO/docs/EVALS.md" "$TMP_DIR/standalone-docs/"
-assert_passes "standalone --validate <docs-dir> works without sibling rules/" "$TMP_DIR/standalone-docs"
+cp -r "$VALID_REPO" "$TMP_DIR/broken-science-link"
+printf '\nSee [Missing ADR](adr/9999-missing.md).\n' >> "$TMP_DIR/broken-science-link/docs/SCIENCE.md"
+assert_fails "broken relative link in docs/SCIENCE.md rejected" "$TMP_DIR/broken-science-link/docs" "broken relative link 'adr/9999-missing.md' in docs/SCIENCE.md"
+
+cp -r "$VALID_REPO" "$TMP_DIR/broken-evals-link"
+printf '\nSee [Missing](../NOPE.md).\n' >> "$TMP_DIR/broken-evals-link/docs/EVALS.md"
+assert_fails "broken relative link in docs/EVALS.md rejected" "$TMP_DIR/broken-evals-link/docs" "broken relative link '../NOPE.md' in docs/EVALS.md"
+
+cp -r "$VALID_REPO" "$TMP_DIR/escaping-docs-link"
+printf '\nSee [Outside](../../outside.md).\n' >> "$TMP_DIR/escaping-docs-link/docs/SCIENCE.md"
+assert_fails "escaping relative link in docs/SCIENCE.md rejected" "$TMP_DIR/escaping-docs-link/docs" "escapes repository root"
+
+cp -r "$VALID_REPO" "$TMP_DIR/no-rules-docs"
+rm -rf "$TMP_DIR/no-rules-docs/rules"
+assert_passes "standalone --validate <docs-dir> works without sibling rules/" "$TMP_DIR/no-rules-docs/docs"
 
 # Live repo docs check
 "$SELF_PATH" --validate "$REPO_ROOT/docs" --rule "$REPO_ROOT/rules/AGENTS.md"
