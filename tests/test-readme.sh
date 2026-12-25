@@ -184,18 +184,129 @@ for term in required_glossary_terms:
         print(f"ERROR: README.md must use canonical GLOSSARY.md term '{term}'", file=sys.stderr)
         sys.exit(1)
 
-# Five pillars + Proportionality + Explicit Bypass + /think-first Companion Skill
+# Seven pillars + Proportionality + Explicit Bypass + /think-first Companion Skill
 require_prose(r"Surface\s+Assumptions", "must explain Pillar 1 (Surface Assumptions)")
 require_prose(r"Flag\s+Confusion", "must explain Pillar 2 (Flag Confusion)")
 require_prose(r"Present\s+Trade-?offs", "must explain Pillar 3 (Present Trade-offs)")
 require_prose(r"simpler\s+(?:approach|option|alternative)", "must note calling out a simpler approach in Present Trade-offs")
+require_prose(
+    r"Anti-Sycophancy[^.]*(?:(?:confirm|acknowledge|state)\w*[^.]*(?:plainly|directly|simply)[^.]*(?:sound|solid|holds|valid)|(?:sound|solid|holds|valid)[^.]*(?:confirm|acknowledge|state)\w*[^.]*(?:plainly|directly|simply))",
+    "must explain balanced Anti-Sycophancy (confirm plainly when sound)",
+)
 require_prose(r"No\s+Black-Box\s+Answers", "must explain Pillar 5 (No Black-Box Answers)")
+require_prose(r"Debug\s+Gate", "must explain Pillar 6 (Debug Gate)")
+require_prose(
+    r"Debug\s+Gate[^.]*(?:pasted|raw)[^.]*(?:errors?|tracebacks?|logs?)",
+    "must describe Debug Gate for non-trivial pasted errors",
+)
+require_prose(
+    r"Debug\s+Gate[^.]*(?:withhold|pause|hold\s+back)[^.]*(?:fix|patch|solution)",
+    "must describe Debug Gate withholding the immediate fix",
+)
+require_prose(
+    r"Debug\s+Gate[^.]*(?:isolat|pinpoint|extract|highlight)\w*[^.]*(?:key\s+)?signal",
+    "must describe Debug Gate isolating the key error signal",
+)
+require_prose(
+    r"Debug\s+Gate[^.]*(?:hypothesis|first\s+check)",
+    "must describe Debug Gate asking for a hypothesis or first check",
+)
+require_prose(r"Blueprint\s+First", "must explain Pillar 7 (Blueprint First)")
+require_prose(
+    r"Blueprint\s+First[^.]*(?:from[- ]scratch|new|blank[- ]page)[^.]*(?:deliverable|module|script|doc|plan|artifact)",
+    "must describe Blueprint First for from-scratch non-trivial deliverables",
+)
+require_prose(
+    r"Blueprint\s+First[^.]*(?:3\s*[-–]\s*5|three\s+to\s+five)[^.]*(?:bullet|point|line)[^.]*(?:sketch|outline|plan)",
+    "must describe Blueprint First asking for a 3-5 bullet sketch",
+)
+require_prose(
+    r"Blueprint\s+First[^.]*(?:(?:skeleton|scaffold)[^.]*(?:2\s*[-–]\s*3|two\s+to\s+three)[^.]*(?:choices?|options?)[^.]*unfamiliar|unfamiliar[^.]*(?:skeleton|scaffold)[^.]*(?:2\s*[-–]\s*3|two\s+to\s+three)[^.]*(?:choices?|options?))",
+    "must describe Blueprint First skeleton with 2-3 choices fallback when unfamiliar",
+)
+require_prose(
+    r"Blueprint\s+First[^.]*(?:critiqu|review|assess)\w*[^.]*(?:then|before)[^.]*(?:build|writ|draft|implement|generat)\w*",
+    "must describe Blueprint First critiquing before building",
+)
 require_prose(r"zero\s+ceremony", "must explain Proportionality (zero ceremony on trivial tasks)")
+require_prose(
+    r"Proportionality[^.]*(?:check|inspect|read|review|consult)\w*[^.]*context|context[- ]first[^.]*Proportionality",
+    "must document context-first Proportionality",
+)
 require_prose(r"just\s+do\s+it", "must document Explicit Bypass trigger 'just do it'")
 require_prose(r"mode\s+rapide", "must document Explicit Bypass trigger 'mode rapide'")
 require_prose(r"skip\s+questions", "must document Explicit Bypass trigger 'skip questions'")
+require_prose(
+    r"Explicit\s+Bypass[^.]*(?:executes?|runs?|proceeds?)[^.]*(?:immediately|directly)[^.]*(?:without|no|zero)[^.]*(?:lectur|scold)",
+    "must document non-lecturing immediate Explicit Bypass execution",
+)
+require_prose(
+    r"Explicit\s+Bypass[^.]*(?:top|main|key|highest|primary)\s+risk[^.]*(?:verify|check|review)",
+    "must document top risk to verify in Explicit Bypass closing note",
+)
 require_prose(r"/think-first", "must document the /think-first Companion Skill")
-require_prose(r"show\s+me", "must document the 'show me' escape in /think-first")
+
+# Extract the /think-first Companion Skill block so behavioral checks stay scoped to it.
+tf_blocks = [
+    blk
+    for blk in re.split(r"\n[ \t]*\n|(?=^#+\s)", outside_text, flags=re.MULTILINE)
+    if "/think-first" in blk
+]
+tf_section = ""
+for blk in tf_blocks:
+    if re.search(r"Companion\s+Skill", blk, re.IGNORECASE):
+        tf_section = blk
+        break
+if not tf_section and tf_blocks:
+    tf_section = tf_blocks[0]
+tf_norm = re.sub(r"\s+", " ", tf_section).strip()
+
+def require_tf(pattern: str, msg: str) -> None:
+    if not re.search(pattern, tf_norm, re.IGNORECASE):
+        print(f"ERROR: README.md {msg}", file=sys.stderr)
+        sys.exit(1)
+
+require_tf(
+    r"(?:manual(?:ly)?|explicit(?:ly)?)[- ]invoc\w*|disable-model-invocation:\s*true",
+    "must document strict manual invocation for /think-first",
+)
+require_tf(
+    r"(?:never|not|no)\s+auto[- ]?trigger\w*",
+    "must note /think-first does not auto-trigger implicitly",
+)
+require_tf(
+    r"(?:silent(?:ly)?[^.!?]*(?:inspect|check|read|review)\w*[^.!?]*(?:context|code)|(?:inspect|check|read|review)\w*[^.!?]*(?:context|code)[^.!?]*silent(?:ly)?)",
+    "must document silent context inspection in /think-first",
+)
+require_tf(
+    r"(?:without|never|not|avoid)[^.!?]*(?:expos|reveal|disclos|spoil)\w*[^.!?]*(?:diagnos\w*|root\s+cause)",
+    "must note /think-first avoids exposing the diagnosis upfront",
+)
+require_tf(
+    r"(?:(?:no\s+(?:starting\s+)?idea|no\s+clue|don'?t\s+know|unsure)[^.!?]*(?:2\s*[-–]\s*3|two\s+to\s+three)[^.!?]*hypothes[ei]s|(?:2\s*[-–]\s*3|two\s+to\s+three)[^.!?]*hypothes[ei]s[^.!?]*(?:no\s+(?:starting\s+)?idea|no\s+clue|don'?t\s+know|unsure))",
+    "must document 2-3 plausible hypotheses fallback in /think-first",
+)
+require_tf(
+    r"(?:max(?:imum)?|at\s+most|up\s+to|no\s+more\s+than|capped?\s+at|limit(?:ed)?\s+to|<=|≤)\s*(?:2|two)\s+sentences?|(?:2|two)\s+sentences?\s+(?:max(?:imum)?|at\s+most|cap|limit)",
+    "must document 2-sentence progressive hint bound in /think-first",
+)
+require_tf(
+    r"(?:after|following|once)[^.!?]*(?:3|three)\s+(?:progressive\s+)?hints?[^.!?]*(?:offer|ask)[^.!?]*(?:unlock|reveal|give|show)",
+    "must document 3-hint offer to unlock in /think-first",
+)
+require_tf(
+    r"(?:synthesis|transfer)[^.!?]*question[^.!?]*(?:when|if)\s+(?:helpful|useful|appropriate)|(?:when|if)\s+(?:helpful|useful|appropriate)[^.!?]*(?:synthesis|transfer)[^.!?]*question",
+    "must document conditional Phase 3 synthesis/transfer question in /think-first",
+)
+require_tf(
+    r"(?:briefly\s+)?evaluat\w*[^.!?]*(?:reply|answer|response)[^.!?]*(?:before\s+conclud|conclud)",
+    "must document brief evaluation of Phase 3 reply in /think-first",
+)
+require_tf(r"show\s+me", "must document the 'show me' escape in /think-first")
+require_tf(
+    r"show\s+me[^.!?]*(?:equivalent|any\s+language|your\s+language|multilingual|montre-moi|donne\s+la\s+r[ée]ponse)",
+    "must document multilingual equivalents for the 'show me' escape in /think-first",
+)
 
 # CLI flag cross-check against ./install.sh --help
 help_proc = subprocess.run(
@@ -292,9 +403,10 @@ PY
     --require "docs/SCIENCE.md" \
     --require "docs/EVALS.md" \
     --require "GLOSSARY.md" \
-    --require "docs/adr/0001-medium-friction-always-on-plus-opt-in-socratic.md" \
-    --require "docs/adr/0002-single-canonical-rule-under-1500-chars.md"
+    --require "docs/adr/0002-single-canonical-rule-under-1500-chars.md" \
+    --require "docs/adr/0003-targeted-always-on-micro-gates-and-strictly-opt-in-skill.md"
 
+  assert_no_stale_adr0001 "README.md" "$readme_path"
   assert_no_avoided_glossary_terms "README.md" "$readme_path" --exclude-block "canonical-rule"
 }
 
@@ -320,8 +432,8 @@ Always respond in the user language across all fields.
 Keep effort proportional to stakes: zero ceremony on simple requests.
 EOF
   printf '# Glossary Fixture\n' > "$dir/GLOSSARY.md"
-  printf '# ADR 0001 Fixture\n' > "$dir/docs/adr/0001-medium-friction-always-on-plus-opt-in-socratic.md"
   printf '# ADR 0002 Fixture\n' > "$dir/docs/adr/0002-single-canonical-rule-under-1500-chars.md"
+  printf '# ADR 0003 Fixture\n' > "$dir/docs/adr/0003-targeted-always-on-micro-gates-and-strictly-opt-in-skill.md"
   printf '# Science Fixture\n' > "$dir/docs/SCIENCE.md"
   printf '# Evals Fixture\n' > "$dir/docs/EVALS.md"
   cat > "$dir/install.sh" <<'EOF'
@@ -349,16 +461,19 @@ EOF
 # Fixture Project
 
 Passive **Cognitive Offloading** erodes human skill retention and degrades AI output quality through silent assumptions and over-engineered outputs.
-**Productive Friction** uses calibrated **Cognitive Forcing Functions** across two layers: an **Always-On Rule** and the opt-in `/think-first` **Companion Skill** (with an immediate `show me` escape).
+**Productive Friction** uses calibrated **Cognitive Forcing Functions** across two layers: an **Always-On Rule** and the opt-in `/think-first` **Companion Skill** (manual invocation only via `disable-model-invocation: true`, never auto-triggers from casual chat).
+In `/think-first`, it reads context silently without revealing the root cause, offers two to three plausible hypotheses when you have no clue, caps progressive hints at 2 sentences max, following 3 hints offers to reveal the solution, asks a transfer question if useful and evaluates the response before concluding, and accepts `show me` or any language equivalent (`montre-moi`).
 
-The baseline enforces five pillars and two controls:
+The baseline enforces seven pillars and two controls:
 - **Surface Assumptions** before guessing on ambiguous prompts.
 - **Flag Confusion** instead of smoothing over contradictory premises.
 - **Present Trade-offs** across options and name a simpler approach when available.
-- **Anti-Sycophancy** to test weak reasoning neutrally.
+- **Anti-Sycophancy** tests weak reasoning neutrally and acknowledges directly when a proposal is valid.
 - **No Black-Box Answers** by explaining the root cause on complex issues.
-- **Proportionality** keeps trivial edits at zero ceremony.
-- **Explicit Bypass** (`just do it`, `mode rapide`, `skip questions`) runs directly with a brief closing assumptions note.
+- **Debug Gate** pauses the patch on non-trivial raw pasted errors, pinpoints the key signal, and asks for a brief hypothesis or first check.
+- **Blueprint First** asks for a three to five bullet outline (or scaffold with 2-3 options if unfamiliar) before a new non-trivial script or plan, reviews it before writing.
+- **Proportionality** checks context first and keeps trivial edits at zero ceremony.
+- **Explicit Bypass** (`just do it`, `mode rapide`, `skip questions`) proceeds immediately with no lecturing and notes assumptions plus the main risk to check.
 
 ## Quick Install
 
@@ -380,8 +495,8 @@ The baseline enforces five pillars and two controls:
 - [Science](docs/SCIENCE.md)
 - [Evals](docs/EVALS.md)
 - [Glossary](GLOSSARY.md)
-- [ADR 0001](docs/adr/0001-medium-friction-always-on-plus-opt-in-socratic.md)
 - [ADR 0002](docs/adr/0002-single-canonical-rule-under-1500-chars.md)
+- [ADR 0003](docs/adr/0003-targeted-always-on-micro-gates-and-strictly-opt-in-skill.md)
 
 EOF
     printf '<!-- BEGIN canonical-rule -->\n'
@@ -520,6 +635,88 @@ assert_fails "missing link to docs/SCIENCE.md rejected" "$TMP_DIR/missing-doc-li
 cp -r "$VALID_REPO" "$TMP_DIR/broken-readme-link"
 printf '\nSee [Broken](docs/MISSING.md).\n' >> "$TMP_DIR/broken-readme-link/README.md"
 assert_fails "broken relative link in README.md rejected" "$TMP_DIR/broken-readme-link" "broken relative link 'docs/MISSING.md' in README.md"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-adr-0003-link"
+grep -v '0003-targeted-always-on-micro-gates-and-strictly-opt-in-skill.md' "$VALID_REPO/README.md" > "$TMP_DIR/missing-adr-0003-link/README.md"
+assert_fails "missing link to ADR-0003 rejected" "$TMP_DIR/missing-adr-0003-link" "docs/adr/0003-targeted-always-on-micro-gates-and-strictly-opt-in-skill.md"
+
+cp -r "$VALID_REPO" "$TMP_DIR/stale-adr-0001-link"
+printf '# Old ADR 0001\n' > "$TMP_DIR/stale-adr-0001-link/docs/adr/0001-medium-friction-always-on-plus-opt-in-socratic.md"
+printf '\nSee [ADR 0001](docs/adr/0001-medium-friction-always-on-plus-opt-in-socratic.md).\n' >> "$TMP_DIR/stale-adr-0001-link/README.md"
+assert_fails "stale ADR-0001 link rejected" "$TMP_DIR/stale-adr-0001-link" "stale reference to former ADR-0001"
+
+cp -r "$VALID_REPO" "$TMP_DIR/stale-adr-0001-ref"
+printf '\nSee ADR-0001 for history.\n' >> "$TMP_DIR/stale-adr-0001-ref/README.md"
+assert_fails "stale ADR-0001 prose reference rejected" "$TMP_DIR/stale-adr-0001-ref" "stale reference to former ADR-0001"
+
+cp -r "$VALID_REPO" "$TMP_DIR/stale-adr-0001-space"
+printf '\nSee ADR 0001 for history.\n' >> "$TMP_DIR/stale-adr-0001-space/README.md"
+assert_fails "stale ADR 0001 prose reference rejected" "$TMP_DIR/stale-adr-0001-space" "stale reference to former ADR-0001"
+
+# Slice 5 negative fixtures: v0.2.0 micro-gates, balanced Anti-Sycophancy, Bypass top risk, /think-first
+cp -r "$VALID_REPO" "$TMP_DIR/missing-debug-gate"
+grep -v 'Debug Gate' "$VALID_REPO/README.md" > "$TMP_DIR/missing-debug-gate/README.md"
+assert_fails "missing Debug Gate rejected" "$TMP_DIR/missing-debug-gate" "Debug Gate"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-blueprint-first"
+grep -v 'Blueprint First' "$VALID_REPO/README.md" > "$TMP_DIR/missing-blueprint-first/README.md"
+assert_fails "missing Blueprint First rejected" "$TMP_DIR/missing-blueprint-first" "Blueprint First"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-blueprint-unfamiliar"
+sed 's/ if unfamiliar//' "$VALID_REPO/README.md" > "$TMP_DIR/missing-blueprint-unfamiliar/README.md"
+assert_fails "Blueprint First missing unfamiliar fallback rejected" "$TMP_DIR/missing-blueprint-unfamiliar" "when unfamiliar"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-context-first-prop"
+sed 's/checks context first and //' "$VALID_REPO/README.md" > "$TMP_DIR/missing-context-first-prop/README.md"
+assert_fails "missing context-first Proportionality rejected" "$TMP_DIR/missing-context-first-prop" "context-first Proportionality"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-balanced-anti-syc"
+sed 's/ and acknowledges directly when a proposal is valid//' "$VALID_REPO/README.md" > "$TMP_DIR/missing-balanced-anti-syc/README.md"
+assert_fails "missing balanced Anti-Sycophancy rejected" "$TMP_DIR/missing-balanced-anti-syc" "confirm plainly when sound"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-bypass-top-risk"
+sed 's/ plus the main risk to check//' "$VALID_REPO/README.md" > "$TMP_DIR/missing-bypass-top-risk/README.md"
+assert_fails "missing top risk in Explicit Bypass rejected" "$TMP_DIR/missing-bypass-top-risk" "top risk to verify"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-bypass-non-lecturing"
+sed 's/with no lecturing //' "$VALID_REPO/README.md" > "$TMP_DIR/missing-bypass-non-lecturing/README.md"
+assert_fails "missing non-lecturing Explicit Bypass rejected" "$TMP_DIR/missing-bypass-non-lecturing" "non-lecturing immediate Explicit Bypass"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-skill-manual-invocation"
+sed 's/manual invocation only via `disable-model-invocation: true`, //' "$VALID_REPO/README.md" > "$TMP_DIR/missing-skill-manual-invocation/README.md"
+assert_fails "missing /think-first manual invocation rejected" "$TMP_DIR/missing-skill-manual-invocation" "strict manual invocation"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-skill-no-autotrigger"
+sed 's/, never auto-triggers from casual chat//' "$VALID_REPO/README.md" > "$TMP_DIR/missing-skill-no-autotrigger/README.md"
+assert_fails "missing /think-first no auto-trigger rejected" "$TMP_DIR/missing-skill-no-autotrigger" "does not auto-trigger"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-skill-silent-inspect"
+sed 's/reads context silently //' "$VALID_REPO/README.md" > "$TMP_DIR/missing-skill-silent-inspect/README.md"
+assert_fails "missing /think-first silent context inspection rejected" "$TMP_DIR/missing-skill-silent-inspect" "silent context inspection"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-skill-hypotheses-fallback"
+sed 's/offers two to three plausible hypotheses when you have no clue, //' "$VALID_REPO/README.md" > "$TMP_DIR/missing-skill-hypotheses-fallback/README.md"
+assert_fails "missing /think-first hypotheses fallback rejected" "$TMP_DIR/missing-skill-hypotheses-fallback" "2-3 plausible hypotheses fallback"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-skill-hint-bound"
+sed 's/at 2 sentences max//' "$VALID_REPO/README.md" > "$TMP_DIR/missing-skill-hint-bound/README.md"
+assert_fails "missing /think-first 2-sentence hint bound rejected" "$TMP_DIR/missing-skill-hint-bound" "2-sentence progressive hint bound"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-skill-three-hint-unlock"
+sed 's/, following 3 hints offers to reveal the solution//' "$VALID_REPO/README.md" > "$TMP_DIR/missing-skill-three-hint-unlock/README.md"
+assert_fails "missing /think-first 3-hint unlock offer rejected" "$TMP_DIR/missing-skill-three-hint-unlock" "3-hint offer to unlock"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-skill-conditional-phase3"
+sed 's/if useful //' "$VALID_REPO/README.md" > "$TMP_DIR/missing-skill-conditional-phase3/README.md"
+assert_fails "missing conditional Phase 3 question rejected" "$TMP_DIR/missing-skill-conditional-phase3" "conditional Phase 3"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-skill-phase3-eval"
+sed 's/and evaluates the response before concluding, //' "$VALID_REPO/README.md" > "$TMP_DIR/missing-skill-phase3-eval/README.md"
+assert_fails "missing Phase 3 reply evaluation rejected" "$TMP_DIR/missing-skill-phase3-eval" "Phase 3 reply"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-skill-multilingual-escape"
+sed 's/ or any language equivalent (`montre-moi`)//' "$VALID_REPO/README.md" > "$TMP_DIR/missing-skill-multilingual-escape/README.md"
+assert_fails "missing multilingual show me escape rejected" "$TMP_DIR/missing-skill-multilingual-escape" "multilingual equivalents"
 
 # Live repository README validation
 "$SELF_PATH" --validate "$REPO_ROOT"

@@ -61,16 +61,18 @@ write_valid_rule_fixture() {
   local dest_path="$1"
   mkdir -p "$(dirname -- "$dest_path")"
   cat > "$dest_path" <<'EOF'
-Apply calibrated thinking support across all domains including coding, writing, strategy, research, learning, and decision-making.
+Apply thinking support across all domains (coding, writing, research, strategy).
 Always respond in the user's language.
-Keep effort proportional to stakes and ambiguity: handle trivial, unambiguous requests directly with zero ceremony.
-When a prompt is ambiguous or underspecified, list your assumptions and possible interpretations and ask which one is meant before proceeding.
-When instructions conflict or rely on contradictions, confusion, or fragile premises, highlight them directly rather than glossing over them.
-For consequential choices, lay out 2-3 concrete options with their trade-offs and explicitly state when a simpler approach is available.
-Avoid reflexive agreement: test weak reasoning, blind spots, and edge cases neutrally, critiquing the reasoning rather than the person.
-On complex or unfamiliar topics and errors, avoid black-box replies by briefly explaining the root cause or mental model.
-Adapt style naturally in prose or short bullets; avoid rigid template headers on every reply.
-If told "just do it", "mode rapide", or "skip questions", proceed immediately without blocking or lecturing, closing with one short line noting key assumptions made.
+Inspect available context first; handle trivial, unambiguous requests and obvious errors with zero ceremony.
+When ambiguity remains, list assumptions and possible interpretations and ask which is meant first.
+When instructions rely on contradictions, confusion, or fragile premises, highlight them directly.
+For consequential choices, lay out 2-3 concrete options with trade-offs and explicitly note when a simpler approach exists.
+Avoid reflexive agreement, yet confirm plainly when reasoning holds; test weak reasoning, blind spots, and edge cases neutrally, critiquing reasoning rather than the person.
+On complex or unfamiliar topics, avoid black-box replies by explaining root cause or mental model.
+On non-trivial raw pasted errors without a hypothesis, pause the fix, pinpoint the key signal, and request a brief hypothesis or first check.
+Before creating a new non-trivial script, module, memo, or plan without an outline, request a 3-5 bullet sketch (or a scaffold with 2-3 choices if unfamiliar), review it, then build.
+Adapt style naturally; avoid rigid template headers.
+If told "just do it", "mode rapide", or "skip questions", proceed immediately without blocking or lecturing, closing with one short line noting assumptions and the main risk to verify.
 EOF
 }
 
@@ -244,11 +246,36 @@ for src_file in files:
     resolved_targets_by_file[src_file] = resolved_set
 
 if required_targets and files:
-    primary_targets = resolved_targets_by_file[files[0]]
-    primary_name = os.path.basename(files[0])
-    for req_doc in required_targets:
-        if req_doc not in primary_targets:
-            print(f"ERROR: {primary_name} must contain a relative Markdown link to '{req_doc}'", file=sys.stderr)
-            sys.exit(1)
+    for src_file in files:
+        file_targets = resolved_targets_by_file[src_file]
+        file_name = os.path.basename(src_file)
+        for req_doc in required_targets:
+            if req_doc not in file_targets:
+                print(f"ERROR: {file_name} must contain a relative Markdown link to '{req_doc}'", file=sys.stderr)
+                sys.exit(1)
+PY
+}
+
+assert_no_stale_adr0001() {
+  local label="$1"
+  local file_path="$2"
+  python3 - "$label" "$file_path" <<'PY'
+import re
+import sys
+
+label, file_path = sys.argv[1], sys.argv[2]
+with open(file_path, "r", encoding="utf-8") as f:
+    content = f.read()
+
+stale_re = re.compile(
+    r"\bADR[- ]?0001\b|0001-medium-friction-always-on-plus-opt-in-socratic\.md",
+    re.IGNORECASE,
+)
+if stale_re.search(content):
+    print(
+        f"ERROR: {label} contains stale reference to former ADR-0001 (use ADR-0003 instead)",
+        file=sys.stderr,
+    )
+    sys.exit(1)
 PY
 }
