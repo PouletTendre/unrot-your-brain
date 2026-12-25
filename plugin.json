@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "unrot-your-brain",
   "displayName": "Unrot Your Brain",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Calibrated productive friction rule and opt-in /think-first skill that preserve human critical thinking across AI domains.",
   "suggestedPrompts": [
     "/think-first Test my mental model on this problem before showing the solution",
