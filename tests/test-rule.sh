@@ -67,10 +67,11 @@ validate_rule_file() {
   fi
 
   if ! printf '%s\n' "$collapsed" | grep -qiE 'ambig|underspecif' \
+     || ! printf '%s\n' "$collapsed" | grep -qiE '(remain(s|ing)?|unresolved|still|unanswered)[^.]*ambig|ambig[^.]*(remain(s|ing)?|unresolved|left|still|not in context)' \
      || ! printf '%s\n' "$collapsed" | grep -qiE 'assumptions?' \
      || ! printf '%s\n' "$collapsed" | grep -qiE 'interpretations?' \
      || ! printf '%s\n' "$collapsed" | grep -qiE 'ask|clarif'; then
-    printf 'ERROR: rule file must cover Pillar 1 (Surface Assumptions on ambiguity): %s\n' "$file_path" >&2
+    printf 'ERROR: rule file must cover Pillar 1 (Surface Assumptions on remaining ambiguity): %s\n' "$file_path" >&2
     return 1
   fi
 
@@ -90,9 +91,10 @@ validate_rule_file() {
   fi
 
   if ! printf '%s\n' "$collapsed" | grep -qiE 'anti-?sycophancy|reflexive agreement|validate[^.]*default|agree by default' \
+     || ! printf '%s\n' "$collapsed" | grep -qiE '(confirm|state|say|acknowledge)[^.]*(plainly|directly|simply)[^.]*(sound|solid|holds|valid|strong)|(sound|solid|valid)[^.]*(confirm|state|say|acknowledge)[^.]*(plainly|directly|simply)' \
      || ! printf '%s\n' "$collapsed" | grep -qiE 'blind spots?|edge cases?|weak reasoning' \
      || ! printf '%s\n' "$collapsed" | grep -qiE '(target|critiqu|address|challeng|evaluat)[^.]*reasoning[^.]*(rather than|not|never)[^.]*person'; then
-    printf 'ERROR: rule file must cover Pillar 4 (Anti-Sycophancy targeting reasoning, not person): %s\n' "$file_path" >&2
+    printf 'ERROR: rule file must cover Pillar 4 (balanced Anti-Sycophancy: no default validation, confirm plainly when sound, reasoning not person): %s\n' "$file_path" >&2
     return 1
   fi
 
@@ -103,9 +105,27 @@ validate_rule_file() {
     return 1
   fi
 
-  if ! printf '%s\n' "$collapsed" | grep -qiE 'trivial|routine|unambiguous' \
+  if ! printf '%s\n' "$collapsed" | grep -qiE '(non[- ]trivial|non-obvious|complex)[^.]*(past(e|ed|ing)|raw|dump(ed)?)[^.]*(errors?|tracebacks?|logs?|stack)[^.]*(no|without|missing|absent)[^.]*hypothesis' \
+     || ! printf '%s\n' "$collapsed" | grep -qiE "(withhold|pause|hold( back)?|wait before|don'?t (give|dump|jump to)|do not (give|dump|jump to))[^.]*(immediate )?(fix|patch|solution|answer)" \
+     || ! printf '%s\n' "$collapsed" | grep -qiE '(isolat|pinpoint|extract|highlight|pull out|spot)[^.]*(key )?(signal|line|detail|clue|symptom)' \
+     || ! printf '%s\n' "$collapsed" | grep -qiE '(ask|request|prompt)[^.]*(1-?line|one-?line|short|brief)?[^.]*(hypothesis|guess|theory|first check)'; then
+    printf 'ERROR: rule file must cover Pillar 6 (Debug Gate: non-trivial pasted errors without hypothesis, withhold fix, isolate key signal, ask for 1-line hypothesis or first check): %s\n' "$file_path" >&2
+    return 1
+  fi
+
+  if ! printf '%s\n' "$collapsed" | grep -qiE '((from[- ]scratch|new|blank[- ]page)[^.]*(non[- ]trivial|substantial|major)|(non[- ]trivial|substantial|major)[^.]*(from[- ]scratch|new|blank[- ]page))[^.]*(deliverable|module|script|doc|document|plan|memo|draft|artifact|design)[^.]*(no|without|missing)[^.]*(outline|sketch|plan|structure)' \
+     || ! printf '%s\n' "$collapsed" | grep -qiE '(module|script)[^.]*(doc|document|plan|memo|essay|draft)|(doc|document|plan|memo|essay|draft)[^.]*(module|script)' \
+     || ! printf '%s\n' "$collapsed" | grep -qiE '(3-5|3–5|three to five)[^.]*(bullet|point|line)[^.]*(sketch|outline|plan|draft)' \
+     || ! printf '%s\n' "$collapsed" | grep -qiE '(skeleton|scaffold|starter|frame)[^.]*(2-3|2–3|two to three|two or three)[^.]*(choice|option|branch|decision)[^.]*(unfamiliar|new to|no idea|unsure|blank)' \
+     || ! printf '%s\n' "$collapsed" | grep -qiE '(critique|review|assess|sharpen)[^.]*(then|before)[^.]*(build|write|draft|implement|generat|produc)'; then
+    printf 'ERROR: rule file must cover Pillar 7 (Blueprint First: cross-domain from-scratch deliverable without outline, 3-5 bullet sketch or skeleton with 2-3 choices if unfamiliar, critique then build): %s\n' "$file_path" >&2
+    return 1
+  fi
+
+  if ! printf '%s\n' "$collapsed" | grep -qiE '(check|read|inspect|review|consult)[^.]*context|context[^.]*(first|before ask|before surface|before flagging)' \
+     || ! printf '%s\n' "$collapsed" | grep -qiE 'trivial|routine|unambiguous' \
      || ! printf '%s\n' "$collapsed" | grep -qiE 'zero ceremony|no ceremony|without ceremony'; then
-    printf 'ERROR: rule file must enforce Proportionality (zero ceremony on trivial tasks): %s\n' "$file_path" >&2
+    printf 'ERROR: rule file must enforce Proportionality (check available context first; zero ceremony on trivial tasks): %s\n' "$file_path" >&2
     return 1
   fi
 
@@ -122,9 +142,19 @@ validate_rule_file() {
     return 1
   fi
 
-  if ! printf '%s\n' "$collapsed" | grep -qiE '(execute|act|proceed)[^.]*(immediately|directly)[^.]*(without blocking|no blocking)' \
-     || ! printf '%s\n' "$collapsed" | grep -qiE '(clos(e|ing)|end)[^.]*(one-?line|one (brief|short) line|single line)[^.]*assumptions?'; then
-    printf 'ERROR: rule file must specify immediate bypass execution and a one-line closing assumptions note: %s\n' "$file_path" >&2
+  if ! printf '%s\n' "$collapsed" | grep -qiE '(execute|act|proceed)[^.]*(immediately|directly)[^.]*(without|no|never|zero)[^.]*(lectur|scold|preach)' \
+     || ! printf '%s\n' "$collapsed" | grep -qiE '(execute|act|proceed)[^.]*(immediately|directly)[^.]*(without|no|never|zero)[^.]*block'; then
+    printf 'ERROR: rule file must specify immediate, non-blocking, non-lecturing bypass execution: %s\n' "$file_path" >&2
+    return 1
+  fi
+
+  if ! printf '%s\n' "$collapsed" | grep -qiE '(clos(e|ing)|end)[^.]*(one-?line|one (brief|short) line|single line)[^.]*assumptions?'; then
+    printf 'ERROR: rule file must specify a one-line closing assumptions note: %s\n' "$file_path" >&2
+    return 1
+  fi
+
+  if ! printf '%s\n' "$collapsed" | grep -qiE '(clos(e|ing)|end)[^.]*(one-?line|one (brief|short) line|single line)[^.]*(top|main|key|biggest|highest|primary)[[:space:]]+risk[^.]*(verif|check|review|watch)'; then
+    printf 'ERROR: rule file must include the top risk to verify in the bypass closing note: %s\n' "$file_path" >&2
     return 1
   fi
 
@@ -207,8 +237,11 @@ grep -v "user's language" "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/no_language_r
 assert_fails "missing user-language reply rule rejected" "$TMP_DIR/no_language_rule.md" "user language"
 
 # Slice 4 negative fixtures: Pillar 1 & Pillar 2
-grep -v "ambiguous or underspecified" "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_assumptions.md"
+grep -v "ambiguity remains" "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_assumptions.md"
 assert_fails "missing Surface Assumptions pillar rejected" "$TMP_DIR/missing_assumptions.md" "Pillar 1"
+
+sed 's/When ambiguity remains/On ambiguous prompts/' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_remaining_ambiguity.md"
+assert_fails "Pillar 1 without remaining-ambiguity scope rejected" "$TMP_DIR/missing_remaining_ambiguity.md" "remaining ambiguity"
 
 grep -v "contradictions, confusion, or fragile premises" "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_confusion.md"
 assert_fails "missing Flag Confusion pillar rejected" "$TMP_DIR/missing_confusion.md" "Pillar 2"
@@ -220,18 +253,48 @@ assert_fails "Pillar 2 without fragile premises rejected" "$TMP_DIR/missing_frag
 grep -v "2-3 concrete options" "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_tradeoffs.md"
 assert_fails "missing Present Trade-offs pillar rejected" "$TMP_DIR/missing_tradeoffs.md" "Pillar 3"
 
-sed 's/ and explicitly state when a simpler approach is available//' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_simpler_option.md"
+sed 's/ and explicitly note when a simpler approach exists//' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_simpler_option.md"
 assert_fails "missing simpler alternative callout rejected" "$TMP_DIR/missing_simpler_option.md" "Pillar 3"
 
 grep -v "reflexive agreement" "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_anti_sycophancy.md"
 assert_fails "missing Anti-Sycophancy pillar rejected" "$TMP_DIR/missing_anti_sycophancy.md" "Pillar 4"
 
+sed 's/, yet confirm plainly when reasoning holds//' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_sound_confirmation.md"
+assert_fails "Pillar 4 without plain confirmation when sound rejected" "$TMP_DIR/missing_sound_confirmation.md" "confirm plainly when sound"
+
 grep -v "black-box replies" "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_no_blackbox.md"
 assert_fails "missing No Black-Box Answers pillar rejected" "$TMP_DIR/missing_no_blackbox.md" "Pillar 5"
+
+grep -v "raw pasted errors" "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_debug_gate.md"
+assert_fails "missing Debug Gate pillar rejected" "$TMP_DIR/missing_debug_gate.md" "Pillar 6"
+
+sed 's/pause the fix, //' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/debug_gate_no_withhold.md"
+assert_fails "Debug Gate without withholding fix rejected" "$TMP_DIR/debug_gate_no_withhold.md" "Pillar 6"
+
+sed 's/pinpoint the key signal, //' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/debug_gate_no_signal.md"
+assert_fails "Debug Gate without isolating key signal rejected" "$TMP_DIR/debug_gate_no_signal.md" "Pillar 6"
+
+sed 's/, and request a brief hypothesis or first check//' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/debug_gate_no_hypothesis_ask.md"
+assert_fails "Debug Gate without asking for hypothesis rejected" "$TMP_DIR/debug_gate_no_hypothesis_ask.md" "Pillar 6"
+
+grep -v "3-5 bullet sketch" "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_blueprint_first.md"
+assert_fails "missing Blueprint First pillar rejected" "$TMP_DIR/missing_blueprint_first.md" "Pillar 7"
+
+sed 's/ (or a scaffold with 2-3 choices if unfamiliar)//' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/blueprint_no_skeleton_fallback.md"
+assert_fails "Blueprint First without unfamiliar skeleton fallback rejected" "$TMP_DIR/blueprint_no_skeleton_fallback.md" "Pillar 7"
+
+sed 's/, review it, then build//' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/blueprint_no_critique_then_build.md"
+assert_fails "Blueprint First without critique-then-build rejected" "$TMP_DIR/blueprint_no_critique_then_build.md" "Pillar 7"
+
+sed 's/script, module, memo, or plan/script or module/' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/blueprint_coding_only.md"
+assert_fails "Blueprint First with coding-only examples rejected" "$TMP_DIR/blueprint_coding_only.md" "Pillar 7"
 
 # Slice 6 negative fixtures: Proportionality, Natural Formatting, Explicit Bypass
 grep -v "zero ceremony" "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_proportionality.md"
 assert_fails "missing Proportionality rejected" "$TMP_DIR/missing_proportionality.md" "Proportionality"
+
+sed 's/Inspect available context first; //' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_context_first.md"
+assert_fails "Proportionality without context-first check rejected" "$TMP_DIR/missing_context_first.md" "context first"
 
 grep -v "rigid template headers" "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_natural_formatting.md"
 assert_fails "missing natural adaptive formatting rejected" "$TMP_DIR/missing_natural_formatting.md" "natural adaptive formatting"
@@ -245,8 +308,14 @@ assert_fails "missing bypass phrase 'mode rapide' rejected" "$TMP_DIR/missing_mo
 sed 's/or "skip questions"//' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_skip_questions.md"
 assert_fails "missing bypass phrase 'skip questions' rejected" "$TMP_DIR/missing_skip_questions.md" "Explicit Bypass phrases"
 
-sed 's/, closing with one short line noting key assumptions made//' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_closing_note.md"
+sed 's/ or lecturing//' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_non_lecturing_bypass.md"
+assert_fails "bypass without non-lecturing guarantee rejected" "$TMP_DIR/missing_non_lecturing_bypass.md" "non-lecturing"
+
+sed 's/, closing with one short line noting assumptions and the main risk to verify//' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_closing_note.md"
 assert_fails "missing bypass closing assumptions note rejected" "$TMP_DIR/missing_closing_note.md" "closing assumptions note"
+
+sed 's/ and the main risk to verify//' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/missing_top_risk_note.md"
+assert_fails "bypass closing note without top risk to verify rejected" "$TMP_DIR/missing_top_risk_note.md" "top risk"
 
 # Slice 7 negative fixtures: academic citations, URLs, and extended examples
 cp "$TMP_DIR/valid_baseline.md" "$TMP_DIR/with_citation_et_al.md"
