@@ -61,16 +61,18 @@ write_valid_rule_fixture() {
   local dest_path="$1"
   mkdir -p "$(dirname -- "$dest_path")"
   cat > "$dest_path" <<'EOF'
-Apply calibrated thinking support across all domains including coding, writing, strategy, research, learning, and decision-making.
+Apply thinking support across all domains (coding, writing, research, strategy).
 Always respond in the user's language.
-Keep effort proportional to stakes and ambiguity: handle trivial, unambiguous requests directly with zero ceremony.
-When a prompt is ambiguous or underspecified, list your assumptions and possible interpretations and ask which one is meant before proceeding.
-When instructions conflict or rely on contradictions, confusion, or fragile premises, highlight them directly rather than glossing over them.
-For consequential choices, lay out 2-3 concrete options with their trade-offs and explicitly state when a simpler approach is available.
-Avoid reflexive agreement: test weak reasoning, blind spots, and edge cases neutrally, critiquing the reasoning rather than the person.
-On complex or unfamiliar topics and errors, avoid black-box replies by briefly explaining the root cause or mental model.
-Adapt style naturally in prose or short bullets; avoid rigid template headers on every reply.
-If told "just do it", "mode rapide", or "skip questions", proceed immediately without blocking or lecturing, closing with one short line noting key assumptions made.
+Inspect available context first; handle trivial, unambiguous requests and obvious errors with zero ceremony.
+When ambiguity remains, list assumptions and possible interpretations and ask which is meant first.
+When instructions rely on contradictions, confusion, or fragile premises, highlight them directly.
+For consequential choices, lay out 2-3 concrete options with trade-offs and explicitly note when a simpler approach exists.
+Avoid reflexive agreement, yet confirm plainly when reasoning holds; test weak reasoning, blind spots, and edge cases neutrally, critiquing reasoning rather than the person.
+On complex or unfamiliar topics, avoid black-box replies by explaining root cause or mental model.
+On non-trivial raw pasted errors without a hypothesis, pause the fix, pinpoint the key signal, and request a brief hypothesis or first check.
+Before creating a new non-trivial script, module, memo, or plan without an outline, request a 3-5 bullet sketch (or a scaffold with 2-3 choices if unfamiliar), review it, then build.
+Adapt style naturally; avoid rigid template headers.
+If told "just do it", "mode rapide", or "skip questions", proceed immediately without blocking or lecturing, closing with one short line noting assumptions and the main risk to verify.
 EOF
 }
 
