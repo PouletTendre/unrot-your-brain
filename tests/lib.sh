@@ -246,11 +246,36 @@ for src_file in files:
     resolved_targets_by_file[src_file] = resolved_set
 
 if required_targets and files:
-    primary_targets = resolved_targets_by_file[files[0]]
-    primary_name = os.path.basename(files[0])
-    for req_doc in required_targets:
-        if req_doc not in primary_targets:
-            print(f"ERROR: {primary_name} must contain a relative Markdown link to '{req_doc}'", file=sys.stderr)
-            sys.exit(1)
+    for src_file in files:
+        file_targets = resolved_targets_by_file[src_file]
+        file_name = os.path.basename(src_file)
+        for req_doc in required_targets:
+            if req_doc not in file_targets:
+                print(f"ERROR: {file_name} must contain a relative Markdown link to '{req_doc}'", file=sys.stderr)
+                sys.exit(1)
+PY
+}
+
+assert_no_stale_adr0001() {
+  local label="$1"
+  local file_path="$2"
+  python3 - "$label" "$file_path" <<'PY'
+import re
+import sys
+
+label, file_path = sys.argv[1], sys.argv[2]
+with open(file_path, "r", encoding="utf-8") as f:
+    content = f.read()
+
+stale_re = re.compile(
+    r"\bADR[- ]?0001\b|0001-medium-friction-always-on-plus-opt-in-socratic\.md",
+    re.IGNORECASE,
+)
+if stale_re.search(content):
+    print(
+        f"ERROR: {label} contains stale reference to former ADR-0001 (use ADR-0003 instead)",
+        file=sys.stderr,
+    )
+    sys.exit(1)
 PY
 }

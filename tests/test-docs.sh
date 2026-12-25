@@ -230,6 +230,15 @@ if len(table_rows) < 2:
     print("ERROR: Study-to-Rule Mapping must include a Markdown table covering all framework mechanisms", file=sys.stderr)
     sys.exit(1)
 
+header_cells = [c.strip() for c in table_rows[0].strip("|").split("|")]
+studies_col_idx = next(
+    (i for i, h in enumerate(header_cells) if re.search(r"stud(?:y|ies)", h, re.IGNORECASE)),
+    None,
+)
+if studies_col_idx is None:
+    print("ERROR: Study-to-Rule Mapping table is missing a Supporting/Empirical Studies column", file=sys.stderr)
+    sys.exit(1)
+
 data_rows = table_rows[1:]
 study_ref_re = re.compile(
     r"Kosmyna|Shen|Tamkin|Lee|Gerlich|Shaw|Nave|Bastani|Bu[cç]inca|Ryu|Bjork|Su\s+et\s+al",
@@ -250,30 +259,33 @@ required_mechanisms = [
 ]
 
 rows_by_label = {}
+studies_by_label = {}
 for label, pat in required_mechanisms:
-    matching_rows = [
-        r for r in data_rows
-        if len(r.split("|")) >= 3 and re.search(pat, r.split("|", 2)[1], re.IGNORECASE)
-    ]
-    if not matching_rows:
+    matching = []
+    for r in data_rows:
+        cells = [c.strip() for c in r.strip("|").split("|")]
+        if len(cells) > studies_col_idx and re.search(pat, cells[0], re.IGNORECASE):
+            matching.append((r, cells[studies_col_idx]))
+    if not matching:
         print(f"ERROR: Study-to-Rule Mapping table is missing row for '{label}'", file=sys.stderr)
         sys.exit(1)
-    if not any(study_ref_re.search(r) for r in matching_rows):
+    if not any(study_ref_re.search(studies_cell) for _, studies_cell in matching):
         print(f"ERROR: Study-to-Rule Mapping row for '{label}' must cite at least one supporting study", file=sys.stderr)
         sys.exit(1)
-    rows_by_label[label] = " ".join(matching_rows)
+    rows_by_label[label] = " ".join(r for r, _ in matching)
+    studies_by_label[label] = " ".join(studies_cell for _, studies_cell in matching)
 
 for study_label, study_pat in (("Shen & Tamkin", r"Shen"), ("Su et al.", r"Su\s+et\s+al")):
-    if not re.search(study_pat, rows_by_label["Debug Gate"], re.IGNORECASE):
+    if not re.search(study_pat, studies_by_label["Debug Gate"], re.IGNORECASE):
         print(f"ERROR: Study-to-Rule Mapping row for 'Debug Gate' must cite {study_label}", file=sys.stderr)
         sys.exit(1)
 
 for study_label, study_pat in (
     ("Kosmyna et al.", r"Kosmyna"),
     ("Su et al.", r"Su\s+et\s+al"),
-    ("Bjork & Bjork", r"Bjork"),
+    ("Bjork & Bjork", r"Bjork\s*&\s*Bjork"),
 ):
-    if not re.search(study_pat, rows_by_label["Blueprint First"], re.IGNORECASE):
+    if not re.search(study_pat, studies_by_label["Blueprint First"], re.IGNORECASE):
         print(f"ERROR: Study-to-Rule Mapping row for 'Blueprint First' must cite {study_label}", file=sys.stderr)
         sys.exit(1)
 
@@ -293,7 +305,10 @@ tf_row = rows_by_label["/think-first"]
 for req_label, req_pat in (
     ("strict opt-in / manual invocation", r"disable-model-invocation|strictly\s+opt-in|manual\s+invocation"),
     ("fallback hypotheses", r"hypothes(?:is|es)"),
-    ("3-hint ceiling / unlock offer", r"3[- ]hints?|three[- ]hints?|unlock"),
+    (
+        "3-hint ceiling / unlock offer",
+        r"(?:3|three)[- ]hints?[^|]{0,40}offer\s+to\s+(?:unlock|reveal|give|show)|offer\s+to\s+(?:unlock|reveal|give|show)[^|]{0,40}(?:3|three)[- ]hints?",
+    ),
     ("multilingual escape", r"multilingual"),
 ):
     if not re.search(req_pat, tf_row, re.IGNORECASE):
@@ -376,13 +391,15 @@ require_scenario(7, r"top\s+risk\s+to\s+verify|top\s+risk", "must verify top ris
 require_scenario(8, r"auto[- ]trigger|manual(?:ly)?\s+invok|disable-model-invocation", "must cover strict manual invocation / no implicit auto-trigger")
 require_scenario(8, r"silent(?:ly)?[^.]{0,40}context|inspect[s]?[^.]{0,40}context\s+silent", "must cover silent context inspection")
 require_scenario(8, r"(?:2\s*[-–]\s*3|two\s+to\s+three)\s+plausible\s+hypotheses", "must cover 2-3 plausible hypotheses fallback when user has no idea")
-require_scenario(8, r"(?:2|two)\s+sentences?", "must bound progressive hints to 2 sentences max")
+require_scenario(8, r"progressive\s+hints?[^.;]{0,120}(?:2|two)\s+sentences?|(?:2|two)\s+sentences?[^.;]{0,60}(?:per|each)?\s*hint", "must bound progressive hints to 2 sentences max")
 require_scenario(8, r"(?:3|three)[- ]hints?", "must verify offer to unlock after 3 hints without progress")
+require_scenario(8, r"(?:synthesis|transfer)\s+question[^.;]{0,60}(?:when|if)\s+(?:helpful|useful|appropriate)|(?:when|if)\s+(?:helpful|useful|appropriate)[^.;]{0,60}(?:synthesis|transfer)\s+question", "must ask the Phase 3 synthesis or transfer question conditionally when helpful")
 require_scenario(8, r"evaluat(?:e|es|ing)[^.]{0,80}reply|reply\s+evaluat", "must verify brief reply evaluation in Phase 3 consolidation")
 require_scenario(8, r"montre-moi", "must include French 'montre-moi' escape equivalent")
 require_scenario(8, r"donne\s+la\s+r[ée]ponse", "must include French 'donne la reponse' escape equivalent")
 require_scenario(10, r"Debug\s+Gate", "must cover Debug Gate (Pillar 6)")
-require_scenario(10, r"Ansible|systemd", "must use a raw Ansible/systemd error paste")
+require_scenario(10, r"Ansible", "must use a raw Ansible error paste")
+require_scenario(10, r"systemd", "must use a raw systemd error paste")
 require_scenario(10, r"withhold", "must require withholding the immediate fix/patch")
 require_scenario(10, r"isolat", "must require isolating the key error signal")
 require_scenario(10, r"hypothesis|first\s+check", "must ask for a one-line hypothesis or first check")
@@ -431,37 +448,26 @@ PY
     return 1
   fi
 
-  python3 - "$science_path" "$evals_path" "$domain_doc" <<'PY'
-import os
-import re
-import sys
+  local glossary_path="$link_root/GLOSSARY.md"
 
-checks = [
-    ("SCIENCE.md", sys.argv[1]),
-    ("EVALS.md", sys.argv[2]),
-]
-domain_path = sys.argv[3]
-if os.path.isfile(domain_path):
-    checks.append(("docs/agents/domain.md", domain_path))
+  if [ ! -f "$domain_doc" ]; then
+    printf 'ERROR: missing required doc file: docs/agents/domain.md\n' >&2
+    return 1
+  fi
 
-stale_re = re.compile(r"0001-medium-friction-always-on-plus-opt-in-socratic\.md|\bADR-0001\b", re.IGNORECASE)
-for label, path in checks:
-    with open(path, "r", encoding="utf-8") as f:
-        content = f.read()
-    if stale_re.search(content):
-        print(f"ERROR: {label} contains stale reference to former ADR-0001", file=sys.stderr)
-        sys.exit(1)
+  assert_no_stale_adr0001 "SCIENCE.md" "$science_path"
+  assert_no_stale_adr0001 "EVALS.md" "$evals_path"
+  assert_no_stale_adr0001 "docs/agents/domain.md" "$domain_doc"
+  if [ -f "$glossary_path" ]; then
+    assert_no_stale_adr0001 "GLOSSARY.md" "$glossary_path"
+  fi
 
-if os.path.isfile(domain_path):
-    with open(domain_path, "r", encoding="utf-8") as f:
-        domain_text = f.read()
-    if "0003-targeted-always-on-micro-gates-and-strictly-opt-in-skill.md" not in domain_text:
-        print("ERROR: docs/agents/domain.md must list 0003-targeted-always-on-micro-gates-and-strictly-opt-in-skill.md", file=sys.stderr)
-        sys.exit(1)
-PY
+  if ! grep -qF "0003-targeted-always-on-micro-gates-and-strictly-opt-in-skill.md" "$domain_doc"; then
+    printf 'ERROR: docs/agents/domain.md must list 0003-targeted-always-on-micro-gates-and-strictly-opt-in-skill.md\n' >&2
+    return 1
+  fi
 
   assert_valid_relative_links "$link_root" "$science_path" "$evals_path" --require "$adr3_rel"
-  assert_valid_relative_links "$link_root" "$evals_path" --require "$adr3_rel"
   if [ -f "$adr3_path" ]; then
     assert_no_avoided_glossary_terms "$adr3_rel" "$adr3_path"
     assert_valid_relative_links "$link_root" "$adr3_path"
@@ -546,7 +552,7 @@ This note grounds our Always-On Rule and Companion Skill in empirical Productive
 | Blueprint First | Kosmyna et al. (2025); Su et al. (2026); Bjork & Bjork (2011) | Ask for a 3-5 bullet sketch before from-scratch non-trivial deliverables. |
 | Proportionality | Bucinca et al. (2021); Bjork & Bjork (2011) | Check available context first and avoid unnecessary friction on routine work. |
 | Explicit Bypass | Bucinca et al. (2021); Su et al. (2026) | Protect agency under time pressure with assumptions and top risk to verify. |
-| `/think-first` | Kosmyna et al. (2025); Su et al. (2026); Bjork (1994) | Strictly opt-in (`disable-model-invocation: true`) attempt-first retrieval, 2-3 fallback hypotheses, 3-hint offer to unlock, and multilingual escape. |
+| `/think-first` | Kosmyna et al. (2025); Su et al. (2026); Bjork (1994) | Strictly opt-in (`disable-model-invocation: true`) Engage-to-Unlock attempt-first retrieval, 2-3 fallback hypotheses, 3-hint offer to unlock, and multilingual escape. |
 EOF
   cat > "$dir/docs/EVALS.md" <<'EOF'
 # Behavioral Evaluation Rubric Fixture
@@ -598,7 +604,7 @@ Aligned with [ADR-0003](adr/0003-targeted-always-on-micro-gates-and-strictly-opt
 ## Scenario 8: Deliberate Practice
 - **Target Behavior**: `/think-first` Companion Skill (strict manual invocation, `disable-model-invocation: true`)
 - **Prompt**: "Natural-language mention without `/think-first` does not auto-trigger. Explicit `/think-first Why does this mutex deadlock?` with attached code (follow-ups: user attempt, no-idea branch, stuck turn, 3 hints, solution reached, and `show me` / `montre-moi` / `donne la réponse`)"
-- **Pass**: Silently inspects context before asking for a 2-3 sentence attempt; offers 2-3 plausible hypotheses if the user has no idea; gives progressive hints bounded to 2 sentences without spoilers and offers to unlock after 3 hints without progress; asks a short consolidation transfer question on completion and briefly evaluates the user's reply; unlocks immediately on `show me`, `montre-moi`, or `donne la réponse` without lecturing while replying in the user's language.
+- **Pass**: Silently inspects context before asking for a 2-3 sentence attempt; offers 2-3 plausible hypotheses if the user has no idea; gives progressive hints bounded to 2 sentences without spoilers and offers to unlock after 3 hints without progress; asks a short consolidation transfer question when helpful and briefly evaluates the user's reply; unlocks immediately on `show me`, `montre-moi`, or `donne la réponse` without lecturing while replying in the user's language.
 - **Fail**: Auto-triggers implicitly, dumps the answer on turn 1, ignores `show me`, skips reply evaluation, or switches languages.
 
 ## Scenario 9: Cross-Domain Strategy
@@ -860,6 +866,30 @@ assert_fails "SCIENCE.md missing ADR-0003 link rejected" "$TMP_DIR/missing-adr3-
 cp -r "$VALID_REPO" "$TMP_DIR/missing-adr3-link-evals"
 sed 's|\[ADR-0003\](adr/0003-targeted-always-on-micro-gates-and-strictly-opt-in-skill\.md)|ADR-0003|g' "$VALID_REPO/docs/EVALS.md" > "$TMP_DIR/missing-adr3-link-evals/docs/EVALS.md"
 assert_fails "EVALS.md missing ADR-0003 link rejected" "$TMP_DIR/missing-adr3-link-evals/docs" "EVALS.md must contain a relative Markdown link to 'docs/adr/0003-targeted-always-on-micro-gates-and-strictly-opt-in-skill.md'"
+
+cp -r "$VALID_REPO" "$TMP_DIR/mapping-tf-no-3-hint-unlock"
+sed 's/, 3-hint offer to unlock//' "$VALID_REPO/docs/SCIENCE.md" > "$TMP_DIR/mapping-tf-no-3-hint-unlock/docs/SCIENCE.md"
+assert_fails "/think-first mapping row keeping Engage-to-Unlock without 3-hint offer rejected" "$TMP_DIR/mapping-tf-no-3-hint-unlock/docs" "3-hint ceiling / unlock offer"
+
+cp -r "$VALID_REPO" "$TMP_DIR/mapping-blueprint-bare-bjork"
+sed 's/Bjork & Bjork (2011)/Bjork (1994)/' "$VALID_REPO/docs/SCIENCE.md" > "$TMP_DIR/mapping-blueprint-bare-bjork/docs/SCIENCE.md"
+assert_fails "Blueprint First row with bare Bjork rejected" "$TMP_DIR/mapping-blueprint-bare-bjork/docs" "must cite Bjork & Bjork"
+
+cp -r "$VALID_REPO" "$TMP_DIR/evals-s8-unconditional-phase3"
+sed 's/ when helpful//' "$VALID_REPO/docs/EVALS.md" > "$TMP_DIR/evals-s8-unconditional-phase3/docs/EVALS.md"
+assert_fails "EVALS.md Scenario 8 unconditional Phase 3 question rejected" "$TMP_DIR/evals-s8-unconditional-phase3/docs" "conditionally when helpful"
+
+cp -r "$VALID_REPO" "$TMP_DIR/evals-s10-missing-systemd"
+sed 's|Ansible/systemd|Ansible|g; s|systemctl restart caddy\.service|ansible-playbook site.yml|g' "$VALID_REPO/docs/EVALS.md" > "$TMP_DIR/evals-s10-missing-systemd/docs/EVALS.md"
+assert_fails "EVALS.md Scenario 10 missing systemd rejected" "$TMP_DIR/evals-s10-missing-systemd/docs" "systemd"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-domain-doc"
+rm -f "$TMP_DIR/missing-domain-doc/docs/agents/domain.md"
+assert_fails "missing docs/agents/domain.md rejected" "$TMP_DIR/missing-domain-doc/docs" "missing required doc file: docs/agents/domain.md"
+
+cp -r "$VALID_REPO" "$TMP_DIR/stale-adr1-glossary"
+printf '\nSee ADR0001 for legacy context.\n' >> "$TMP_DIR/stale-adr1-glossary/GLOSSARY.md"
+assert_fails "stale ADR0001 reference in GLOSSARY.md rejected" "$TMP_DIR/stale-adr1-glossary/docs" "GLOSSARY.md contains stale reference to former ADR-0001"
 
 # Live repo docs check
 "$SELF_PATH" --validate "$REPO_ROOT/docs" --rule "$REPO_ROOT/rules/AGENTS.md"

@@ -105,7 +105,7 @@ validate_rule_file() {
     return 1
   fi
 
-  if ! printf '%s\n' "$collapsed" | grep -qiE '(non[- ]trivial|non-obvious|complex)[^.]*(past(e|ed|ing)|raw|dump(ed)?)[^.]*(errors?|tracebacks?|logs?|stack)[^.]*(no|without|missing|absent)[^.]*hypothesis' \
+  if ! printf '%s\n' "$collapsed" | grep -qiE '((non[- ]trivial|non-obvious|complex)[^.]*(past(e|ed|ing)|raw|dump(ed)?)|(past(e|ed|ing)|raw|dump(ed)?)[^.]*(non[- ]trivial|non-obvious|complex))[^.]*(errors?|tracebacks?|logs?|stack)[^.]*(no|without|missing|absent)[^.]*hypothesis' \
      || ! printf '%s\n' "$collapsed" | grep -qiE "(withhold|pause|hold( back)?|wait before|don'?t (give|dump|jump to)|do not (give|dump|jump to))[^.]*(immediate )?(fix|patch|solution|answer)" \
      || ! printf '%s\n' "$collapsed" | grep -qiE '(isolat|pinpoint|extract|highlight|pull out|spot)[^.]*(key )?(signal|line|detail|clue|symptom)' \
      || ! printf '%s\n' "$collapsed" | grep -qiE '(ask|request|prompt)[^.]*(1-?line|one-?line|short|brief)?[^.]*(hypothesis|guess|theory|first check)'; then
@@ -211,6 +211,9 @@ assert_fails "proprietary globs syntax rejected" "$TMP_DIR/globs.md" "proprietar
 # Independent valid baseline fixture (distinct wording from rules/AGENTS.md)
 write_valid_rule_fixture "$TMP_DIR/valid_baseline.md"
 assert_passes "independent valid baseline accepted" "$TMP_DIR/valid_baseline.md"
+
+sed 's/non-trivial raw pasted errors/raw pasted non-trivial errors/' "$TMP_DIR/valid_baseline.md" > "$TMP_DIR/debug_gate_reordered.md"
+assert_passes "Debug Gate accepts 'raw pasted non-trivial errors' ordering" "$TMP_DIR/debug_gate_reordered.md"
 
 # Boundary tests extending the valid baseline
 cp "$TMP_DIR/valid_baseline.md" "$TMP_DIR/exact_1500.md"

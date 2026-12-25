@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 # Think First
 
-Opt-in **Companion Skill** for deliberate learning and deep problem-solving. Always reply in the user's language.
+Strictly opt-in **Companion Skill** for deliberate learning and deep problem-solving. Always reply in the user's language.
 
 ## Phase 1 — Attempt First (Before Answering)
 

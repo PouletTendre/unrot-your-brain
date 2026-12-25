@@ -313,12 +313,15 @@ validate_skills() {
     return 1
   fi
 
-  python3 - "$skills_dir" <<'PY'
+  local glossary_tmp
+  glossary_tmp="$(mktemp)"
+  local py_rc=0
+  python3 - "$skills_dir" "$glossary_tmp" <<'PY' || py_rc=$?
 import os
 import re
 import sys
 
-skills_dir = sys.argv[1]
+skills_dir, glossary_tmp = sys.argv[1], sys.argv[2]
 
 entries = sorted(os.listdir(skills_dir))
 skill_dirs = [e for e in entries if os.path.isdir(os.path.join(skills_dir, e))]
@@ -342,6 +345,11 @@ def parse_frontmatter(text: str, path: str):
         sys.exit(1)
 
     fm_lines = lines[1:end_idx]
+    scannable_fm = "\n".join(
+        line
+        for line in fm_lines
+        if not re.match(r"^disable-model-invocation:\s*(?:true|false)\s*$", line, re.IGNORECASE)
+    )
     body = "\n".join(lines[end_idx + 1:]).strip()
 
     fields = {}
@@ -375,7 +383,7 @@ def parse_frontmatter(text: str, path: str):
         fields[key] = val_part
         i += 1
 
-    return fields, body
+    return fields, body, scannable_fm
 
 for sdir in skill_dirs:
     dir_path = os.path.join(skills_dir, sdir)
@@ -394,7 +402,7 @@ for sdir in skill_dirs:
         print(f"ERROR: SKILL.md is empty: {skill_md}", file=sys.stderr)
         sys.exit(1)
 
-    fields, body = parse_frontmatter(content, skill_md)
+    fields, body, scannable_fm = parse_frontmatter(content, skill_md)
 
     name = fields.get("name", "")
     if not name or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name) or len(name) > 64:
@@ -560,12 +568,11 @@ for sdir in skill_dirs:
             print("ERROR: think-first SKILL.md Phase 2 hints must avoid spoiling the final pattern or answer", file=sys.stderr)
             sys.exit(1)
 
-        has_three_hint_offer = bool(
-            re.search(
-                r"(?:(?:after|following|once|if|when)[^.!?]*(?:3|three)\s+(?:progressive\s+)?hints?[^.!?]*(?:offer|ask)[^.!?]*(?:unlock|reveal|give|show)|(?:offer|ask)[^.!?]*(?:unlock|reveal|give|show)[^.!?]*(?:after|following|if|when)[^.!?]*(?:3|three)\s+(?:progressive\s+)?hints?)",
-                collapsed,
-                re.IGNORECASE,
-            )
+        has_three_hint_offer = any(
+            re.search(r"(?:after|following|once|if|when)\b[^.!?]*\b(?:3|three)\s+(?:progressive\s+)?hints?\b|\b(?:3|three)\s+(?:progressive\s+)?hints?\b[^.!?]*\b(?:after|following|once|if|when)\b", sent, re.IGNORECASE)
+            and re.search(r"(?:without|no)\s+progress|still\s+stuck", sent, re.IGNORECASE)
+            and re.search(r"\b(?:offer|ask)\b[^.!?]*\b(?:unlock|reveal|give|show)\b", sent, re.IGNORECASE)
+            for sent in re.split(r"[.!?]+", collapsed)
         )
         if not has_three_hint_offer:
             print("ERROR: think-first SKILL.md Phase 2 must offer to unlock after 3 hints without progress", file=sys.stderr)
@@ -655,28 +662,17 @@ for sdir in skill_dirs:
         if re.search(r"\$ARGUMENTS|\$\{CLAUDE_SKILL_DIR\}|^\s*!\s*`|\binvoke_subagent\b|\brun_command\b", body, re.MULTILINE):
             print("ERROR: think-first SKILL.md must remain portable across Antigravity and Claude Code without platform-specific tool syntax", file=sys.stderr)
             sys.exit(1)
-PY
-  local body_tmp
-  body_tmp="$(mktemp)"
-  python3 - "$required_skill" "$body_tmp" <<'PY'
-import sys
 
-src, dst = sys.argv[1], sys.argv[2]
-with open(src, "r", encoding="utf-8") as f:
-    norm = f.read().replace("\r\n", "\n")
-lines = norm.split("\n")
-body = norm
-if lines and lines[0].strip() == "---":
-    for i in range(1, len(lines)):
-        if lines[i].strip() == "---":
-            body = "\n".join(lines[i + 1:])
-            break
-with open(dst, "w", encoding="utf-8") as f:
-    f.write(body)
+        with open(glossary_tmp, "w", encoding="utf-8") as gf:
+            gf.write(f"{scannable_fm}\n\n{body}\n")
 PY
+  if [ "$py_rc" -ne 0 ]; then
+    rm -f "$glossary_tmp"
+    return "$py_rc"
+  fi
   local glossary_rc=0
-  assert_no_avoided_glossary_terms "skills/think-first/SKILL.md" "$body_tmp" || glossary_rc=$?
-  rm -f "$body_tmp"
+  assert_no_avoided_glossary_terms "skills/think-first/SKILL.md" "$glossary_tmp" || glossary_rc=$?
+  rm -f "$glossary_tmp"
   return "$glossary_rc"
 }
 
@@ -881,6 +877,10 @@ cp -r "$VALID_DIR" "$TMP_DIR/avoid-term-in-body"
 printf '\nAvoid acting as a guardrail.\n' >> "$TMP_DIR/avoid-term-in-body/skills/think-first/SKILL.md"
 assert_fails "skill body with deprecated glossary term rejected" "$TMP_DIR/avoid-term-in-body" "deprecated GLOSSARY.md _Avoid_ term"
 
+cp -r "$VALID_DIR" "$TMP_DIR/avoid-term-in-desc"
+sed 's/deliberate problem-solving/problem-solving guardrail/' "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/avoid-term-in-desc/skills/think-first/SKILL.md"
+assert_fails "skill description with deprecated glossary term rejected" "$TMP_DIR/avoid-term-in-desc" "deprecated GLOSSARY.md _Avoid_ term"
+
 # Slice 4 fixture checks: user-language and Phase 1 attempt-first
 cp -r "$VALID_DIR" "$TMP_DIR/missing-skill-lang"
 grep -v "user's language" "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-skill-lang/skills/think-first/SKILL.md"
@@ -930,6 +930,10 @@ assert_fails "skill missing hint no-spoiler guard rejected" "$TMP_DIR/missing-hi
 cp -r "$VALID_DIR" "$TMP_DIR/missing-three-hint-offer"
 grep -v "3 hints" "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-three-hint-offer/skills/think-first/SKILL.md"
 assert_fails "skill missing 3-hint unlock offer rejected" "$TMP_DIR/missing-three-hint-offer" "3 hints"
+
+cp -r "$VALID_DIR" "$TMP_DIR/three-hint-offer-no-progress"
+sed 's/If 3 hints bring no progress,/If 3 hints are given,/' "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/three-hint-offer-no-progress/skills/think-first/SKILL.md"
+assert_fails "skill 3-hint offer missing 'no progress' condition rejected" "$TMP_DIR/three-hint-offer-no-progress" "without progress"
 
 cp -r "$VALID_DIR" "$TMP_DIR/missing-advance-gate"
 grep -v "core mechanism or fix" "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-advance-gate/skills/think-first/SKILL.md"
