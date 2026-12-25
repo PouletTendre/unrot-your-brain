@@ -437,6 +437,14 @@ for sdir in skill_dirs:
         sys.exit(1)
 
     if name == "think-first":
+        if fields.get("disable-model-invocation", "").lower() != "true":
+            print("ERROR: think-first SKILL.md frontmatter must set disable-model-invocation: true", file=sys.stderr)
+            sys.exit(1)
+
+        if not re.search(r"/think-first\b", desc):
+            print("ERROR: think-first SKILL.md frontmatter 'description' must document explicit /think-first invocation", file=sys.stderr)
+            sys.exit(1)
+
         collapsed = re.sub(r"\s+", " ", body)
 
         if not re.search(r"(?:reply|respond|answer)[^.]*(?:user'?s?[^.]*language|language of the (?:user|prompt))", collapsed, re.IGNORECASE):
@@ -457,6 +465,50 @@ for sdir in skill_dirs:
             print("ERROR: think-first SKILL.md must implement Phase 1 (ask for hypothesis, rough sketch, or mental model in 2-3 sentences before revealing full solution)", file=sys.stderr)
             sys.exit(1)
 
+        has_silent_inspect = bool(
+            re.search(
+                r"(?:silent(?:ly)?[^.!?]*(?:inspect|check|read|review|gather)[^.!?]*(?:context|code|files?|repo)|(?:inspect|check|read|review|gather)[^.!?]*(?:context|code|files?|repo)[^.!?]*silent(?:ly)?|(?:inspect|check|read|review|gather)[^.!?]*silent(?:ly)?[^.!?]*(?:context|code|files?|repo))",
+                collapsed,
+                re.IGNORECASE,
+            )
+        )
+        if not has_silent_inspect:
+            print("ERROR: think-first SKILL.md Phase 1 must inspect needed context or code silently", file=sys.stderr)
+            sys.exit(1)
+
+        has_no_diagnosis_spoiler = bool(
+            re.search(
+                r"(?:without|never|not|avoid)[^.!?]*(?:expos|reveal|disclos|spoil|stat|leak|giv|shar)\w*[^.!?]*(?:diagnos\w*|root\s+cause|finding)",
+                collapsed,
+                re.IGNORECASE,
+            )
+        )
+        if not has_no_diagnosis_spoiler:
+            print("ERROR: think-first SKILL.md Phase 1 must avoid exposing the diagnosis upfront", file=sys.stderr)
+            sys.exit(1)
+
+        has_skip_to_phase2 = bool(
+            re.search(
+                r"(?:skip|jump|move|go)[^.!?]*phase\s*2[^.!?]*(?:already|includes?|provides?|presents?|supplied|offers?|given)|(?:already|if)[^.!?]*(?:attempt|hypothesis|sketch|model)[^.!?]*(?:skip|jump|move|go)[^.!?]*phase\s*2",
+                collapsed,
+                re.IGNORECASE,
+            )
+        )
+        if not has_skip_to_phase2:
+            print("ERROR: think-first SKILL.md Phase 1 must skip to Phase 2 when an attempt is already provided", file=sys.stderr)
+            sys.exit(1)
+
+        has_hypotheses_fallback = bool(
+            re.search(
+                r"(?:(?:no\s+(?:starting\s+)?idea|no\s+clue|blank|don'?t\s+know|unsure|cannot\s+start|can'?t\s+start)[^.!?]*(?:2\s*[-–]\s*3|two\s+to\s+three)[^.!?]*hypothes[ei]s|(?:2\s*[-–]\s*3|two\s+to\s+three)[^.!?]*hypothes[ei]s[^.!?]*(?:no\s+(?:starting\s+)?idea|no\s+clue|blank|don'?t\s+know|unsure))",
+                collapsed,
+                re.IGNORECASE,
+            )
+        )
+        if not has_hypotheses_fallback:
+            print("ERROR: think-first SKILL.md Phase 1 must offer 2-3 plausible hypotheses fallback when the user has no starting idea", file=sys.stderr)
+            sys.exit(1)
+
         has_phase2_cue = bool(re.search(r"phase\s*2|guided\s+reasoning", collapsed, re.IGNORECASE))
         has_challenge_cue = bool(re.search(r"challeng[^.]*weak|test[^.]*weak|weak\s*(?:points?|spots?|reasoning)", collapsed, re.IGNORECASE))
         has_blindspots_cue = bool(re.search(r"blind\s*spots?", collapsed, re.IGNORECASE))
@@ -465,6 +517,69 @@ for sdir in skill_dirs:
         )
         if not (has_phase2_cue and has_challenge_cue and has_blindspots_cue and has_hints_cue):
             print("ERROR: think-first SKILL.md must implement Phase 2 (challenge weak points, highlight blind spots, offer progressive hints instead of dumping complete answer)", file=sys.stderr)
+            sys.exit(1)
+
+        has_neutral_eval = bool(
+            re.search(
+                r"(?:evaluat|assess|critiqu|review)\w*[^.!?]*(?:neutral(?:ly)?|anti[- ]sycophancy)|(?:neutral(?:ly)?|anti[- ]sycophancy)[^.!?]*(?:evaluat|assess|critiqu|confirm|challeng)\w*",
+                collapsed,
+                re.IGNORECASE,
+            )
+        )
+        if not has_neutral_eval:
+            print("ERROR: think-first SKILL.md Phase 2 must evaluate neutrally with Anti-Sycophancy", file=sys.stderr)
+            sys.exit(1)
+
+        has_hint_shape = (
+            bool(re.search(r"open\s+question", collapsed, re.IGNORECASE))
+            and bool(re.search(r"counter[- ]?example", collapsed, re.IGNORECASE))
+        )
+        if not has_hint_shape:
+            print("ERROR: think-first SKILL.md Phase 2 hints must specify one targeted open question or concrete counter-example", file=sys.stderr)
+            sys.exit(1)
+
+        has_hint_len_cap = bool(
+            re.search(
+                r"(?:max(?:imum)?|at\s+most|up\s+to|no\s+more\s+than|capped?\s+at|limit(?:ed)?\s+to|within|≤|<=)\s*(?:2|two)\s+sentences?|(?:2|two)\s+sentences?\s+(?:max(?:imum)?|at\s+most|limit|cap)",
+                collapsed,
+                re.IGNORECASE,
+            )
+        )
+        if not has_hint_len_cap:
+            print("ERROR: think-first SKILL.md Phase 2 must cap each progressive hint to at most 2 sentences", file=sys.stderr)
+            sys.exit(1)
+
+        has_no_spoiler = bool(
+            re.search(
+                r"(?:without|never|not|avoid)[^.!?]*spoil\w*[^.!?]*(?:pattern|answer|solution|fix)",
+                collapsed,
+                re.IGNORECASE,
+            )
+        )
+        if not has_no_spoiler:
+            print("ERROR: think-first SKILL.md Phase 2 hints must avoid spoiling the final pattern or answer", file=sys.stderr)
+            sys.exit(1)
+
+        has_three_hint_offer = bool(
+            re.search(
+                r"(?:(?:after|following|once|if|when)[^.!?]*(?:3|three)\s+(?:progressive\s+)?hints?[^.!?]*(?:offer|ask)[^.!?]*(?:unlock|reveal|give|show)|(?:offer|ask)[^.!?]*(?:unlock|reveal|give|show)[^.!?]*(?:after|following|if|when)[^.!?]*(?:3|three)\s+(?:progressive\s+)?hints?)",
+                collapsed,
+                re.IGNORECASE,
+            )
+        )
+        if not has_three_hint_offer:
+            print("ERROR: think-first SKILL.md Phase 2 must offer to unlock after 3 hints without progress", file=sys.stderr)
+            sys.exit(1)
+
+        has_advance_gate = bool(
+            re.search(
+                r"(?:advance|move\s+on|proceed|continue)[^.!?]*(?:only\s+)?(?:once|when|after)[^.!?]*(?:articulat|explain|stat|identif|describ)\w*[^.!?]*(?:mechanism|fix|cause|solution)|only\s+(?:once|when|after)[^.!?]*(?:articulat|explain|stat|identif|describ)\w*[^.!?]*(?:mechanism|fix|cause|solution)[^.!?]*(?:advance|move\s+on|proceed|continue)",
+                collapsed,
+                re.IGNORECASE,
+            )
+        )
+        if not has_advance_gate:
+            print("ERROR: think-first SKILL.md Phase 2 must advance only once the user articulates the core mechanism or fix", file=sys.stderr)
             sys.exit(1)
 
         has_phase3_cue = bool(re.search(r"phase\s*3|consolidat", collapsed, re.IGNORECASE))
@@ -479,6 +594,28 @@ for sdir in skill_dirs:
             print("ERROR: think-first SKILL.md must implement Phase 3 (once solution is reached, ask one short synthesis or transfer question such as what could make it fail)", file=sys.stderr)
             sys.exit(1)
 
+        has_conditional_phase3 = bool(
+            re.search(
+                r"(?:synthesis|transfer)[^.!?]*question[^.!?]*(?:when|if)\s+(?:helpful|useful|appropriate|valuable)|(?:when|if)\s+(?:helpful|useful|appropriate|valuable)[^.!?]*(?:synthesis|transfer)[^.!?]*question",
+                collapsed,
+                re.IGNORECASE,
+            )
+        )
+        if not has_conditional_phase3:
+            print("ERROR: think-first SKILL.md Phase 3 must ask the synthesis or transfer question conditionally when helpful", file=sys.stderr)
+            sys.exit(1)
+
+        has_reply_eval = bool(
+            re.search(
+                r"(?:if|when)[^.!?]*(?:repl(?:y|ies)|answers?|responds?)[^.!?]*(?:evaluat|review|assess|check)\w*[^.!?]*(?:conclud|clos|wrap|finish)|(?:evaluat|review|assess|check)\w*[^.!?]*(?:reply|answer|response)[^.!?]*(?:conclud|clos|wrap|finish)",
+                collapsed,
+                re.IGNORECASE,
+            )
+        )
+        if not has_reply_eval:
+            print("ERROR: think-first SKILL.md Phase 3 must briefly evaluate the user's reply before concluding", file=sys.stderr)
+            sys.exit(1)
+
         has_show_me = bool(re.search(r"show\s+me", collapsed, re.IGNORECASE))
         has_immediate_direct = bool(
             re.search(r"immediate(?:ly)?[^.]*(?:unlock|reveal|give|deliver|provide)[^.]*(?:direct|complete|full)\s+(?:answer|solution)|(?:unlock|reveal|give|deliver|provide)[^.]*(?:direct|complete|full)\s+(?:answer|solution)[^.]*immediate(?:ly)?", collapsed, re.IGNORECASE)
@@ -490,11 +627,57 @@ for sdir in skill_dirs:
             print("ERROR: think-first SKILL.md must support immediate 'show me' escape revealing direct answer without lecturing or friction", file=sys.stderr)
             sys.exit(1)
 
+        has_multilingual_escape = (
+            bool(
+                re.search(
+                    r"(?:natural\s+)?equivalents?[^.!?]*(?:user'?s?\s+language|any\s+language|other\s+languages?)|(?:user'?s?\s+language|any\s+language|other\s+languages?)[^.!?]*(?:natural\s+)?equivalents?",
+                    collapsed,
+                    re.IGNORECASE,
+                )
+            )
+            and bool(re.search(r"montre[- ]moi|donne(?:\s+moi)?\s+la\s+r[eé]ponse", collapsed, re.IGNORECASE))
+        )
+        if not has_multilingual_escape:
+            print("ERROR: think-first SKILL.md escape hatch must recognize natural equivalents of 'show me' in the user's language (including French examples)", file=sys.stderr)
+            sys.exit(1)
+
+        has_escape_reasoning = bool(
+            re.search(
+                r"(?:brief|short|concise)[^.!?]*(?:explanation|reasoning|rationale|why)",
+                collapsed,
+                re.IGNORECASE,
+            )
+        )
+        if not has_escape_reasoning:
+            print("ERROR: think-first SKILL.md escape hatch must include brief reasoning or explanation with the direct answer", file=sys.stderr)
+            sys.exit(1)
+
         if re.search(r"\$ARGUMENTS|\$\{CLAUDE_SKILL_DIR\}|^\s*!\s*`|\binvoke_subagent\b|\brun_command\b", body, re.MULTILINE):
             print("ERROR: think-first SKILL.md must remain portable across Antigravity and Claude Code without platform-specific tool syntax", file=sys.stderr)
             sys.exit(1)
 PY
-  assert_no_avoided_glossary_terms "skills/think-first/SKILL.md" "$required_skill"
+  local body_tmp
+  body_tmp="$(mktemp)"
+  python3 - "$required_skill" "$body_tmp" <<'PY'
+import sys
+
+src, dst = sys.argv[1], sys.argv[2]
+with open(src, "r", encoding="utf-8") as f:
+    norm = f.read().replace("\r\n", "\n")
+lines = norm.split("\n")
+body = norm
+if lines and lines[0].strip() == "---":
+    for i in range(1, len(lines)):
+        if lines[i].strip() == "---":
+            body = "\n".join(lines[i + 1:])
+            break
+with open(dst, "w", encoding="utf-8") as f:
+    f.write(body)
+PY
+  local glossary_rc=0
+  assert_no_avoided_glossary_terms "skills/think-first/SKILL.md" "$body_tmp" || glossary_rc=$?
+  rm -f "$body_tmp"
+  return "$glossary_rc"
 }
 
 validate_plugin() {
@@ -541,7 +724,8 @@ EOF
 name: think-first
 description: >-
   Guides deliberate problem-solving by prompting an initial user attempt before revealing solutions.
-  Trigger when the user invokes /think-first or asks for guided reasoning.
+  Trigger when invoked explicitly with /think-first.
+disable-model-invocation: true
 ---
 
 # Think First Fixture
@@ -550,19 +734,27 @@ Always respond in the user's language.
 
 ## Phase 1: Initial Attempt
 
+Silently read relevant files or context before replying, without revealing the root diagnosis.
 Before giving a full solution, invite the user to share their own hypothesis, rough sketch, or mental model in 2-3 sentences.
+If the prompt already includes a concrete attempt, jump directly to Phase 2.
+If the user has no clue where to start, present 2-3 plausible hypotheses to compare.
 
 ## Phase 2: Guided Reasoning
 
-Challenge weak points and highlight blind spots in the attempt. When the user gets stuck, provide progressive hints instead of handing over the complete answer right away.
+Assess the attempt neutrally with anti-sycophancy, confirming sound parts, challenging weak points, and highlighting blind spots.
+When the user gets stuck, provide progressive hints instead of handing over the complete answer right away.
+Keep each hint to one focused open question or concrete counter-example, capped at 2 sentences without spoiling the answer pattern.
+If 3 hints bring no progress, offer to unlock the full answer.
+Move on only after the user explains the core mechanism or fix.
 
 ## Phase 3: Consolidation
 
-After the solution is reached, ask one brief synthesis or transfer question—for example, what conditions could cause this approach to fail.
+After the solution is reached, ask one brief synthesis or transfer question when useful—for example, what conditions could cause this approach to fail.
+If they respond, briefly assess their answer before wrapping up.
 
 ## Escape Hatch
 
-If the user types `show me` at any stage, immediately reveal the direct solution with zero lecturing or extra friction.
+If the user types `show me` or a natural equivalent in any language (such as `montre-moi` or `donne la réponse`) at any stage, immediately reveal the direct solution with brief reasoning, with zero lecturing or extra friction.
 EOF
 }
 
@@ -597,6 +789,10 @@ assert_fails "invented license without LICENSE file rejected" "$TMP_DIR/invented
 cp -r "$VALID_DIR" "$TMP_DIR/missing-desc"
 jq 'del(.description)' "$VALID_DIR/plugin.json" > "$TMP_DIR/missing-desc/plugin.json"
 assert_fails "missing description rejected" "$TMP_DIR/missing-desc" "description"
+
+cp -r "$VALID_DIR" "$TMP_DIR/bad-semver"
+jq '.version = "v0.2"' "$VALID_DIR/plugin.json" > "$TMP_DIR/bad-semver/plugin.json"
+assert_fails "invalid SemVer plugin version rejected" "$TMP_DIR/bad-semver" "SemVer"
 
 # Slice 2 fixture checks: canonical rule & zero-duplication integrity
 cp -r "$VALID_DIR" "$TMP_DIR/missing-rule"
@@ -669,6 +865,22 @@ Body
 EOF
 assert_fails "first/second-person skill description rejected" "$TMP_DIR/first-person-desc" "third-person"
 
+cp -r "$VALID_DIR" "$TMP_DIR/missing-dmi"
+grep -v "^disable-model-invocation:" "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-dmi/skills/think-first/SKILL.md"
+assert_fails "skill missing disable-model-invocation rejected" "$TMP_DIR/missing-dmi" "disable-model-invocation: true"
+
+cp -r "$VALID_DIR" "$TMP_DIR/false-dmi"
+sed 's/^disable-model-invocation: true$/disable-model-invocation: false/' "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/false-dmi/skills/think-first/SKILL.md"
+assert_fails "skill with disable-model-invocation: false rejected" "$TMP_DIR/false-dmi" "disable-model-invocation: true"
+
+cp -r "$VALID_DIR" "$TMP_DIR/missing-trigger-name"
+sed 's|with /think-first\.|on explicit request.|' "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-trigger-name/skills/think-first/SKILL.md"
+assert_fails "skill description missing /think-first rejected" "$TMP_DIR/missing-trigger-name" "explicit /think-first"
+
+cp -r "$VALID_DIR" "$TMP_DIR/avoid-term-in-body"
+printf '\nAvoid acting as a guardrail.\n' >> "$TMP_DIR/avoid-term-in-body/skills/think-first/SKILL.md"
+assert_fails "skill body with deprecated glossary term rejected" "$TMP_DIR/avoid-term-in-body" "deprecated GLOSSARY.md _Avoid_ term"
+
 # Slice 4 fixture checks: user-language and Phase 1 attempt-first
 cp -r "$VALID_DIR" "$TMP_DIR/missing-skill-lang"
 grep -v "user's language" "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-skill-lang/skills/think-first/SKILL.md"
@@ -678,14 +890,62 @@ cp -r "$VALID_DIR" "$TMP_DIR/missing-phase1"
 grep -v "hypothesis" "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-phase1/skills/think-first/SKILL.md"
 assert_fails "skill missing Phase 1 attempt-first rejected" "$TMP_DIR/missing-phase1" "Phase 1"
 
+cp -r "$VALID_DIR" "$TMP_DIR/missing-silent-inspect"
+grep -v "Silently read" "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-silent-inspect/skills/think-first/SKILL.md"
+assert_fails "skill missing silent context inspection rejected" "$TMP_DIR/missing-silent-inspect" "silently"
+
+cp -r "$VALID_DIR" "$TMP_DIR/missing-diagnosis-guard"
+sed 's/, without revealing the root diagnosis//' "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-diagnosis-guard/skills/think-first/SKILL.md"
+assert_fails "skill missing diagnosis withholding rejected" "$TMP_DIR/missing-diagnosis-guard" "diagnosis"
+
+cp -r "$VALID_DIR" "$TMP_DIR/missing-phase1-skip"
+grep -v "jump directly to Phase 2" "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-phase1-skip/skills/think-first/SKILL.md"
+assert_fails "skill missing skip to Phase 2 rejected" "$TMP_DIR/missing-phase1-skip" "skip to Phase 2"
+
+cp -r "$VALID_DIR" "$TMP_DIR/missing-hypotheses-fallback"
+grep -v "plausible hypotheses" "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-hypotheses-fallback/skills/think-first/SKILL.md"
+assert_fails "skill missing 2-3 hypotheses fallback rejected" "$TMP_DIR/missing-hypotheses-fallback" "2-3 plausible hypotheses"
+
 # Slice 5 fixture checks: Phase 2 guided reasoning & Phase 3 consolidation
 cp -r "$VALID_DIR" "$TMP_DIR/missing-phase2"
 grep -v "progressive hints" "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-phase2/skills/think-first/SKILL.md"
 assert_fails "skill missing Phase 2 progressive hints rejected" "$TMP_DIR/missing-phase2" "Phase 2"
 
+cp -r "$VALID_DIR" "$TMP_DIR/missing-neutral-eval"
+sed 's/Assess the attempt neutrally with anti-sycophancy, confirming sound parts, /Review the attempt, /' "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-neutral-eval/skills/think-first/SKILL.md"
+assert_fails "skill missing neutral Anti-Sycophancy evaluation rejected" "$TMP_DIR/missing-neutral-eval" "Anti-Sycophancy"
+
+cp -r "$VALID_DIR" "$TMP_DIR/missing-hint-shape"
+sed 's/one focused open question or concrete counter-example/one short nudge/' "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-hint-shape/skills/think-first/SKILL.md"
+assert_fails "skill missing hint shape rejected" "$TMP_DIR/missing-hint-shape" "open question or concrete counter-example"
+
+cp -r "$VALID_DIR" "$TMP_DIR/missing-hint-cap"
+sed 's/, capped at 2 sentences//' "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-hint-cap/skills/think-first/SKILL.md"
+assert_fails "skill missing 2-sentence hint cap rejected" "$TMP_DIR/missing-hint-cap" "at most 2 sentences"
+
+cp -r "$VALID_DIR" "$TMP_DIR/missing-hint-no-spoiler"
+sed 's/ without spoiling the answer pattern//' "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-hint-no-spoiler/skills/think-first/SKILL.md"
+assert_fails "skill missing hint no-spoiler guard rejected" "$TMP_DIR/missing-hint-no-spoiler" "spoiling"
+
+cp -r "$VALID_DIR" "$TMP_DIR/missing-three-hint-offer"
+grep -v "3 hints" "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-three-hint-offer/skills/think-first/SKILL.md"
+assert_fails "skill missing 3-hint unlock offer rejected" "$TMP_DIR/missing-three-hint-offer" "3 hints"
+
+cp -r "$VALID_DIR" "$TMP_DIR/missing-advance-gate"
+grep -v "core mechanism or fix" "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-advance-gate/skills/think-first/SKILL.md"
+assert_fails "skill missing Phase 2 articulation gate rejected" "$TMP_DIR/missing-advance-gate" "articulates the core mechanism"
+
 cp -r "$VALID_DIR" "$TMP_DIR/missing-phase3"
 grep -v "transfer question" "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-phase3/skills/think-first/SKILL.md"
 assert_fails "skill missing Phase 3 consolidation question rejected" "$TMP_DIR/missing-phase3" "Phase 3"
+
+cp -r "$VALID_DIR" "$TMP_DIR/missing-phase3-conditional"
+sed 's/ when useful//' "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-phase3-conditional/skills/think-first/SKILL.md"
+assert_fails "skill missing conditional Phase 3 question rejected" "$TMP_DIR/missing-phase3-conditional" "conditionally when helpful"
+
+cp -r "$VALID_DIR" "$TMP_DIR/missing-phase3-eval"
+grep -v "briefly assess their answer" "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-phase3-eval/skills/think-first/SKILL.md"
+assert_fails "skill missing Phase 3 reply evaluation rejected" "$TMP_DIR/missing-phase3-eval" "evaluate the user's reply"
 
 # Slice 6 fixture checks: show me escape & cross-platform portability
 cp -r "$VALID_DIR" "$TMP_DIR/missing-show-me"
@@ -696,14 +956,27 @@ cp -r "$VALID_DIR" "$TMP_DIR/lecturing-escape"
 sed 's/with zero lecturing or extra friction/after a brief reminder/' "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/lecturing-escape/skills/think-first/SKILL.md"
 assert_fails "skill escape without zero-lecturing rule rejected" "$TMP_DIR/lecturing-escape" "without lecturing"
 
+cp -r "$VALID_DIR" "$TMP_DIR/missing-multilingual-escape"
+sed 's/ or a natural equivalent in any language (such as `montre-moi` or `donne la réponse`)//' "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-multilingual-escape/skills/think-first/SKILL.md"
+assert_fails "skill escape without multilingual equivalents rejected" "$TMP_DIR/missing-multilingual-escape" "natural equivalents"
+
+cp -r "$VALID_DIR" "$TMP_DIR/missing-escape-reasoning"
+sed 's/ with brief reasoning,//' "$VALID_DIR/skills/think-first/SKILL.md" > "$TMP_DIR/missing-escape-reasoning/skills/think-first/SKILL.md"
+assert_fails "skill escape without brief reasoning rejected" "$TMP_DIR/missing-escape-reasoning" "brief reasoning"
+
 cp -r "$VALID_DIR" "$TMP_DIR/non-portable-skill"
 printf '\nTopic: $ARGUMENTS\n' >> "$TMP_DIR/non-portable-skill/skills/think-first/SKILL.md"
 assert_fails "skill with platform-specific syntax rejected" "$TMP_DIR/non-portable-skill" "portable"
 
-# Real repo plugin check (must have name == unrot-your-brain)
+# Real repo plugin check (must have name == unrot-your-brain and version == 0.2.0)
 "$SELF_PATH" --validate "$REPO_ROOT"
 repo_plugin_name="$(jq -r '.name' "$REPO_ROOT/plugin.json")"
 if [ "$repo_plugin_name" != "unrot-your-brain" ]; then
   printf 'ERROR: repo plugin.json name must be "unrot-your-brain", got %s\n' "$repo_plugin_name" >&2
+  exit 1
+fi
+repo_plugin_version="$(jq -r '.version' "$REPO_ROOT/plugin.json")"
+if [ "$repo_plugin_version" != "0.2.0" ]; then
+  printf 'ERROR: repo plugin.json version must be "0.2.0", got %s\n' "$repo_plugin_version" >&2
   exit 1
 fi
