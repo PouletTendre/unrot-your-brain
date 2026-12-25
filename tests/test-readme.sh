@@ -190,7 +190,7 @@ require_prose(r"Flag\s+Confusion", "must explain Pillar 2 (Flag Confusion)")
 require_prose(r"Present\s+Trade-?offs", "must explain Pillar 3 (Present Trade-offs)")
 require_prose(r"simpler\s+(?:approach|option|alternative)", "must note calling out a simpler approach in Present Trade-offs")
 require_prose(
-    r"Anti-Sycophancy[^.]*(?:confirm|acknowledge|state)\w*[^.]*(?:plainly|directly|simply)[^.]*(?:sound|solid|holds|valid)|(?:sound|solid|valid)[^.]*(?:confirm|acknowledge|state)\w*[^.]*(?:plainly|directly|simply)",
+    r"Anti-Sycophancy[^.]*(?:(?:confirm|acknowledge|state)\w*[^.]*(?:plainly|directly|simply)[^.]*(?:sound|solid|holds|valid)|(?:sound|solid|holds|valid)[^.]*(?:confirm|acknowledge|state)\w*[^.]*(?:plainly|directly|simply))",
     "must explain balanced Anti-Sycophancy (confirm plainly when sound)",
 )
 require_prose(r"No\s+Black-Box\s+Answers", "must explain Pillar 5 (No Black-Box Answers)")
@@ -221,8 +221,8 @@ require_prose(
     "must describe Blueprint First asking for a 3-5 bullet sketch",
 )
 require_prose(
-    r"Blueprint\s+First[^.]*(?:skeleton|scaffold)[^.]*(?:2\s*[-–]\s*3|two\s+to\s+three)[^.]*(?:choices?|options?)",
-    "must describe Blueprint First skeleton with 2-3 choices fallback",
+    r"Blueprint\s+First[^.]*(?:(?:skeleton|scaffold)[^.]*(?:2\s*[-–]\s*3|two\s+to\s+three)[^.]*(?:choices?|options?)[^.]*unfamiliar|unfamiliar[^.]*(?:skeleton|scaffold)[^.]*(?:2\s*[-–]\s*3|two\s+to\s+three)[^.]*(?:choices?|options?))",
+    "must describe Blueprint First skeleton with 2-3 choices fallback when unfamiliar",
 )
 require_prose(
     r"Blueprint\s+First[^.]*(?:critiqu|review|assess)\w*[^.]*(?:then|before)[^.]*(?:build|writ|draft|implement|generat)\w*",
@@ -245,44 +245,65 @@ require_prose(
     "must document top risk to verify in Explicit Bypass closing note",
 )
 require_prose(r"/think-first", "must document the /think-first Companion Skill")
-require_prose(
+
+# Extract the /think-first Companion Skill block so behavioral checks stay scoped to it.
+tf_blocks = [
+    blk
+    for blk in re.split(r"\n[ \t]*\n|(?=^#+\s)", outside_text, flags=re.MULTILINE)
+    if "/think-first" in blk
+]
+tf_section = ""
+for blk in tf_blocks:
+    if re.search(r"Companion\s+Skill", blk, re.IGNORECASE):
+        tf_section = blk
+        break
+if not tf_section and tf_blocks:
+    tf_section = tf_blocks[0]
+tf_norm = re.sub(r"\s+", " ", tf_section).strip()
+
+def require_tf(pattern: str, msg: str) -> None:
+    if not re.search(pattern, tf_norm, re.IGNORECASE):
+        print(f"ERROR: README.md {msg}", file=sys.stderr)
+        sys.exit(1)
+
+require_tf(
     r"(?:manual(?:ly)?|explicit(?:ly)?)[- ]invoc\w*|disable-model-invocation:\s*true",
     "must document strict manual invocation for /think-first",
 )
-require_prose(
+require_tf(
     r"(?:never|not|no)\s+auto[- ]?trigger\w*",
     "must note /think-first does not auto-trigger implicitly",
 )
-require_prose(
+require_tf(
     r"(?:silent(?:ly)?[^.!?]*(?:inspect|check|read|review)\w*[^.!?]*(?:context|code)|(?:inspect|check|read|review)\w*[^.!?]*(?:context|code)[^.!?]*silent(?:ly)?)",
     "must document silent context inspection in /think-first",
 )
-require_prose(
+require_tf(
     r"(?:without|never|not|avoid)[^.!?]*(?:expos|reveal|disclos|spoil)\w*[^.!?]*(?:diagnos\w*|root\s+cause)",
     "must note /think-first avoids exposing the diagnosis upfront",
 )
-require_prose(
+require_tf(
     r"(?:(?:no\s+(?:starting\s+)?idea|no\s+clue|don'?t\s+know|unsure)[^.!?]*(?:2\s*[-–]\s*3|two\s+to\s+three)[^.!?]*hypothes[ei]s|(?:2\s*[-–]\s*3|two\s+to\s+three)[^.!?]*hypothes[ei]s[^.!?]*(?:no\s+(?:starting\s+)?idea|no\s+clue|don'?t\s+know|unsure))",
     "must document 2-3 plausible hypotheses fallback in /think-first",
 )
-require_prose(
+require_tf(
     r"(?:max(?:imum)?|at\s+most|up\s+to|no\s+more\s+than|capped?\s+at|limit(?:ed)?\s+to|<=|≤)\s*(?:2|two)\s+sentences?|(?:2|two)\s+sentences?\s+(?:max(?:imum)?|at\s+most|cap|limit)",
     "must document 2-sentence progressive hint bound in /think-first",
 )
-require_prose(
+require_tf(
     r"(?:after|following|once)[^.!?]*(?:3|three)\s+(?:progressive\s+)?hints?[^.!?]*(?:offer|ask)[^.!?]*(?:unlock|reveal|give|show)",
     "must document 3-hint offer to unlock in /think-first",
 )
-require_prose(
+require_tf(
     r"(?:synthesis|transfer)[^.!?]*question[^.!?]*(?:when|if)\s+(?:helpful|useful|appropriate)|(?:when|if)\s+(?:helpful|useful|appropriate)[^.!?]*(?:synthesis|transfer)[^.!?]*question",
     "must document conditional Phase 3 synthesis/transfer question in /think-first",
 )
-require_prose(
+require_tf(
     r"(?:briefly\s+)?evaluat\w*[^.!?]*(?:reply|answer|response)[^.!?]*(?:before\s+conclud|conclud)",
     "must document brief evaluation of Phase 3 reply in /think-first",
 )
-require_prose(r"show\s+me", "must document the 'show me' escape in /think-first")
-require_prose(
+require_tf(r"show\s+me", "must document the 'show me' escape in /think-first")
+require_tf(
     r"show\s+me[^.!?]*(?:equivalent|any\s+language|your\s+language|multilingual|montre-moi|donne\s+la\s+r[ée]ponse)",
     "must document multilingual equivalents for the 'show me' escape in /think-first",
 )
@@ -376,17 +397,6 @@ require_web(r"Settings\s*->\s*Your\s+Claude\s*->\s*Instructions", "must document
 require_web(r"Gemini", "must include a Gemini web setup section")
 require_web(r"Saved\s+info|Instructions\s+for\s+Gemini", "must document Gemini Saved info / Instructions for Gemini setting")
 require_web(r"\bGems?\b", "must document Gemini Gems setup for /think-first")
-# Forbid stale ADR-0001 references or links
-if re.search(
-    r"\bADR-?0001\b|0001-medium-friction-always-on-plus-opt-in-socratic\.md",
-    outside_text,
-    re.IGNORECASE,
-):
-    print(
-        "ERROR: README.md must not contain stale ADR-0001 links or references; link ADR-0003 instead",
-        file=sys.stderr,
-    )
-    sys.exit(1)
 PY
 
   assert_valid_relative_links "$repo_dir" "$readme_path" \
@@ -396,6 +406,7 @@ PY
     --require "docs/adr/0002-single-canonical-rule-under-1500-chars.md" \
     --require "docs/adr/0003-targeted-always-on-micro-gates-and-strictly-opt-in-skill.md"
 
+  assert_no_stale_adr0001 "README.md" "$readme_path"
   assert_no_avoided_glossary_terms "README.md" "$readme_path" --exclude-block "canonical-rule"
 }
 
@@ -460,7 +471,7 @@ The baseline enforces seven pillars and two controls:
 - **Anti-Sycophancy** tests weak reasoning neutrally and acknowledges directly when a proposal is valid.
 - **No Black-Box Answers** by explaining the root cause on complex issues.
 - **Debug Gate** pauses the patch on non-trivial raw pasted errors, pinpoints the key signal, and asks for a brief hypothesis or first check.
-- **Blueprint First** asks for a three to five bullet outline (or scaffold with 2-3 options) before a new non-trivial script or plan, reviews it before writing.
+- **Blueprint First** asks for a three to five bullet outline (or scaffold with 2-3 options if unfamiliar) before a new non-trivial script or plan, reviews it before writing.
 - **Proportionality** checks context first and keeps trivial edits at zero ceremony.
 - **Explicit Bypass** (`just do it`, `mode rapide`, `skip questions`) proceeds immediately with no lecturing and notes assumptions plus the main risk to check.
 
@@ -632,11 +643,15 @@ assert_fails "missing link to ADR-0003 rejected" "$TMP_DIR/missing-adr-0003-link
 cp -r "$VALID_REPO" "$TMP_DIR/stale-adr-0001-link"
 printf '# Old ADR 0001\n' > "$TMP_DIR/stale-adr-0001-link/docs/adr/0001-medium-friction-always-on-plus-opt-in-socratic.md"
 printf '\nSee [ADR 0001](docs/adr/0001-medium-friction-always-on-plus-opt-in-socratic.md).\n' >> "$TMP_DIR/stale-adr-0001-link/README.md"
-assert_fails "stale ADR-0001 link rejected" "$TMP_DIR/stale-adr-0001-link" "stale ADR-0001"
+assert_fails "stale ADR-0001 link rejected" "$TMP_DIR/stale-adr-0001-link" "stale reference to former ADR-0001"
 
 cp -r "$VALID_REPO" "$TMP_DIR/stale-adr-0001-ref"
 printf '\nSee ADR-0001 for history.\n' >> "$TMP_DIR/stale-adr-0001-ref/README.md"
-assert_fails "stale ADR-0001 prose reference rejected" "$TMP_DIR/stale-adr-0001-ref" "stale ADR-0001"
+assert_fails "stale ADR-0001 prose reference rejected" "$TMP_DIR/stale-adr-0001-ref" "stale reference to former ADR-0001"
+
+cp -r "$VALID_REPO" "$TMP_DIR/stale-adr-0001-space"
+printf '\nSee ADR 0001 for history.\n' >> "$TMP_DIR/stale-adr-0001-space/README.md"
+assert_fails "stale ADR 0001 prose reference rejected" "$TMP_DIR/stale-adr-0001-space" "stale reference to former ADR-0001"
 
 # Slice 5 negative fixtures: v0.2.0 micro-gates, balanced Anti-Sycophancy, Bypass top risk, /think-first
 cp -r "$VALID_REPO" "$TMP_DIR/missing-debug-gate"
@@ -646,6 +661,10 @@ assert_fails "missing Debug Gate rejected" "$TMP_DIR/missing-debug-gate" "Debug 
 cp -r "$VALID_REPO" "$TMP_DIR/missing-blueprint-first"
 grep -v 'Blueprint First' "$VALID_REPO/README.md" > "$TMP_DIR/missing-blueprint-first/README.md"
 assert_fails "missing Blueprint First rejected" "$TMP_DIR/missing-blueprint-first" "Blueprint First"
+
+cp -r "$VALID_REPO" "$TMP_DIR/missing-blueprint-unfamiliar"
+sed 's/ if unfamiliar//' "$VALID_REPO/README.md" > "$TMP_DIR/missing-blueprint-unfamiliar/README.md"
+assert_fails "Blueprint First missing unfamiliar fallback rejected" "$TMP_DIR/missing-blueprint-unfamiliar" "when unfamiliar"
 
 cp -r "$VALID_REPO" "$TMP_DIR/missing-context-first-prop"
 sed 's/checks context first and //' "$VALID_REPO/README.md" > "$TMP_DIR/missing-context-first-prop/README.md"
