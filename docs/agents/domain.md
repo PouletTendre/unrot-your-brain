@@ -18,8 +18,8 @@ Single-context repo:
 /
 ├── GLOSSARY.md
 ├── docs/adr/
-│   ├── 0001-medium-friction-always-on-plus-opt-in-socratic.md
-│   └── 0002-single-canonical-rule-under-1500-chars.md
+│   ├── 0002-single-canonical-rule-under-1500-chars.md
+│   └── 0003-targeted-always-on-micro-gates-and-strictly-opt-in-skill.md
 └── ...
 ```
 

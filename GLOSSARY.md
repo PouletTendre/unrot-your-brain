@@ -13,7 +13,7 @@ Deliberate, calibrated resistance inside an AI interaction that keeps the user a
 _Avoid_: Guardrail, obstacle, slow mode
 
 **Cognitive Forcing Function**:
-A specific AI behavior that requires the user to clarify intent, resolve a contradiction, or choose among trade-offs before the AI commits to a solution.
+A specific AI behavior that requires the user to clarify intent, resolve a contradiction, choose among trade-offs, form an initial hypothesis, or sketch an outline before the AI commits to a solution.
 _Avoid_: Blocker, confirmation prompt
 
 **Always-On Rule**:
@@ -21,7 +21,7 @@ A concise behavioral baseline loaded on every turn without explicit invocation, 
 _Avoid_: Skill (for continuous behavior), workflow, system prompt
 
 **Companion Skill**:
-An opt-in, explicitly invoked interaction mode for deliberate learning or deep problem-solving where the AI withholds direct solutions until the user reasons first.
+A strictly opt-in, explicitly invoked multi-turn interaction mode for deliberate learning or deep problem-solving where the AI runs a full attempt-first, guided-reasoning, and consolidation loop—withholding direct solutions until the user reasons first.
 _Avoid_: Always-on rule, default mode
 
 **Anti-Sycophancy**:
@@ -33,5 +33,5 @@ Calibrating **Productive Friction** to a task's ambiguity, stakes, and novelty s
 _Avoid_: Strict mode, uniform friction
 
 **Explicit Bypass**:
-A conscious user signal that suspends blocking **Cognitive Forcing Functions** for the current turn, executing directly while surfacing key assumptions taken in a brief closing note.
+A conscious user signal that suspends blocking **Cognitive Forcing Functions** for the current turn, executing directly while surfacing key assumptions taken and the top risk to verify in a brief closing note.
 _Avoid_: Override, disable, silent skip
